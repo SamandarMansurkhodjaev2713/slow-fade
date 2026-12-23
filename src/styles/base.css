@@ -1,0 +1,363 @@
+@font-face {
+  font-family: Franklin;
+  src: url('/fonts/franklin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Franklin C';
+  src: url('/fonts/franklin-c.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+400-4FF, U+2116;
+}
+:root {
+  --indigo: #0d152b;
+  --ink: #101a33;
+  --soft: #3f4b68;
+  --lime: #e6e9ed;
+  --paper: #f3f5f7;
+  --red: #b3140f;
+  --thread: #d08a2a;
+  --rust: #8a4b12;
+  --cloth: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --edge: max(1.25rem, 3.2vw, env(safe-area-inset-left));
+  --face: Franklin, 'Franklin C', 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: light;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--lime);
+  color: var(--ink);
+  font: 400 1.0625rem/1.5 var(--face);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html[data-page='home'],
+html[data-page='lost'] {
+  background: var(--indigo);
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+}
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+h2 {
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(3rem, 7.4vw, 7rem);
+}
+h2 {
+  font-size: clamp(2.5rem, 5.4vw, 5.4rem);
+}
+.lead {
+  font-size: clamp(1.2rem, 1.6vw, 1.5rem);
+  line-height: 1.35;
+  font-weight: 500;
+}
+a {
+  color: inherit;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+[hidden] {
+  display: none !important;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 3px solid var(--thread);
+  outline-offset: 4px;
+}
+
+/* only what is sewn can be pressed: a link is one row of stitches, a button is a riveted patch */
+.line {
+  display: inline-block;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.55rem 0 0.4rem;
+  background: repeating-linear-gradient(
+      90deg,
+      var(--stitch, var(--rust)) 0 0.5rem,
+      transparent 0.5rem 0.72rem
+    )
+    0 100% / 100% 2px no-repeat;
+  background-position-x: 0;
+}
+@media (hover: hover) {
+  .line:hover {
+    background-image:
+      repeating-linear-gradient(
+        90deg,
+        var(--stitch, var(--rust)) 0 0.5rem,
+        transparent 0.5rem 0.72rem
+      ),
+      repeating-linear-gradient(
+        90deg,
+        var(--stitch, var(--rust)) 0 0.5rem,
+        transparent 0.5rem 0.72rem
+      );
+    background-size:
+      100% 2px,
+      100% 2px;
+    background-position:
+      0 100%,
+      0.3rem calc(100% - 5px);
+    background-repeat: no-repeat;
+  }
+}
+.patch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 3.75rem;
+  padding: 0.75rem 1.6rem 0.75rem 1rem;
+  border-radius: 3px;
+  color: #f1f3f6;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: left;
+  text-decoration: none;
+  background:
+    repeating-linear-gradient(-55deg, rgb(255 255 255 / 0.055) 0 1px, transparent 1px 4px),
+    linear-gradient(#182650, #121d40);
+  box-shadow:
+    0 1px 0 #2b3c70 inset,
+    0 2px 0 #0a1228,
+    0 5px 12px rgb(10 16 36 / 0.28);
+  transition:
+    transform 0.09s linear,
+    box-shadow 0.09s linear;
+}
+.patch::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 2px dashed var(--thread);
+  border-radius: 2px;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.stud {
+  position: relative;
+  flex: none;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #7c3f17 0 7%, transparent 8%),
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 0 25%,
+      rgb(60 24 6 / 0.55) 27% 31%,
+      transparent 34%
+    ),
+    radial-gradient(circle at 34% 28%, #ffe0bd 0, #dd955c 22%, #a65a26 58%, #6b3310 100%);
+  box-shadow:
+    0 2px 3px rgb(0 0 0 / 0.55),
+    0 0 0 1px #4b220a;
+  transition: transform 0.09s linear;
+}
+.patch:active,
+.patch.hit {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #2b3c70 inset,
+    0 0 0 #0a1228,
+    0 1px 3px rgb(10 16 36 / 0.4);
+}
+.patch:active .stud,
+.patch.hit .stud {
+  transform: scale(0.8);
+}
+@media (hover: hover) {
+  .patch:hover .stud {
+    transform: scale(1.12);
+  }
+  .patch:hover:active .stud {
+    transform: scale(0.8);
+  }
+}
+.patch[aria-disabled='true'] {
+  color: #b9c1d3;
+}
+.patch[aria-disabled='true']::before {
+  border-style: dotted;
+  border-color: #6b7794;
+}
+.patch[aria-disabled='true'] .stud {
+  background: #0a1022;
+  box-shadow: 0 0 0 1px #35446f inset;
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -5rem;
+  padding: 0.75rem 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  z-index: 5;
+}
+.skip:focus {
+  top: 1rem;
+}
+.top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: max(0.75rem, env(safe-area-inset-top)) var(--edge) 0.5rem;
+  pointer-events: none;
+}
+.top a,
+.top button {
+  pointer-events: auto;
+}
+/* the brand is the woven tab that is sewn into a side seam */
+.brand {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.8rem 0.25rem 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+  color: var(--ink);
+  background: linear-gradient(90deg, #f3f5f7 5px, var(--red) 5px 8px, #f3f5f7 8px);
+  box-shadow: 0 1px 4px rgb(6 10 24 / 0.35);
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+  padding: 0 1.1rem;
+  min-height: 2.75rem;
+  background: #f3f5f7;
+  box-shadow: 0 1px 4px rgb(6 10 24 / 0.35);
+}
+.lang {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+#world {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.live #world {
+  opacity: 1;
+}
+.still {
+  margin: 0;
+}
+.still img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.foot {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 1.5rem 3rem;
+  align-items: start;
+  padding: 3rem var(--edge) max(2.5rem, env(safe-area-inset-bottom));
+  font-size: 1rem;
+  background: var(--lime);
+  border-top: 5px solid var(--red);
+}
+.foot p {
+  max-width: 34rem;
+}
+.wear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+.ask {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+
+@media (max-width: 860px) {
+  .tools {
+    gap: 0.75rem;
+    padding: 0 0.9rem;
+  }
+  .start {
+    display: none;
+  }
+  .foot {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .foot .line,
+  .page .line,
+  .seam .line {
+    min-height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

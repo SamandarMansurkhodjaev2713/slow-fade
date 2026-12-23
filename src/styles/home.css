@@ -1,0 +1,119 @@
+.hero {
+  position: relative;
+  min-height: 250svh;
+  color: #f1f3f6;
+  --stitch: var(--thread);
+}
+.hero h1 {
+  position: absolute;
+  inset: 0 var(--edge) auto;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 9svh;
+  font-size: min(23vw, 40svh);
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+}
+.hero h1 span:last-child {
+  align-self: flex-end;
+}
+/* once the loom has it, the title is thread: the letters below stay for reading aloud */
+.live .hero h1 {
+  color: transparent;
+}
+.under {
+  position: absolute;
+  inset: auto var(--edge) auto;
+  top: 100svh;
+  transform: translateY(-100%);
+  padding-bottom: max(1.75rem, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 2rem;
+}
+.under p {
+  text-shadow:
+    0 0 18px var(--indigo),
+    0 0 6px var(--indigo);
+}
+.hint {
+  font-weight: 600;
+  text-align: right;
+}
+.rub {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  touch-action: pan-y;
+}
+.stop {
+  position: relative;
+  min-height: 190svh;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--edge);
+}
+.words {
+  position: sticky;
+  top: 50svh;
+  transform: translateY(-50%);
+  width: min(34rem, 40vw);
+  display: grid;
+  gap: 1.1rem;
+  justify-items: start;
+}
+.month {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.words > p {
+  max-width: 27rem;
+}
+.price {
+  font-weight: 700;
+}
+.s1,
+.s3,
+.taper {
+  justify-content: flex-end;
+}
+.live .stop .still {
+  display: none;
+}
+@media (max-width: 860px), (max-aspect-ratio: 9/10) {
+  .hero h1 {
+    font-size: min(33vw, 26svh);
+    padding-bottom: 20svh;
+  }
+  .under {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .hint {
+    text-align: left;
+  }
+  .stop,
+  .s1,
+  .s3,
+  .taper {
+    align-items: flex-end;
+    justify-content: flex-start;
+    min-height: 170svh;
+  }
+  .words {
+    width: 100%;
+    max-width: 34rem;
+  }
+  .words {
+    top: auto;
+    bottom: max(1.5rem, env(safe-area-inset-bottom));
+    transform: none;
+    gap: 0.8rem;
+  }
+}
