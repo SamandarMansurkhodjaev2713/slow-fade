@@ -166,7 +166,7 @@ export class World {
   /** What throws a shadow. The pair puts itself here. */
   readonly shadowScene = new Scene();
   private readonly shadow: WebGLRenderTarget;
-  private readonly film = new WebGLRenderTarget(4, 4, { samples: 2 });
+  private readonly film = new WebGLRenderTarget(4, 4, { samples: 4 });
   private readonly print = new Scene();
   private readonly copy: RawShaderMaterial;
   private readonly sunCamera = new OrthographicCamera(-0.66, 0.66, 0.66, -0.66, 0.1, 5);

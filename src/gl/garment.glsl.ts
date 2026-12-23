@@ -31,7 +31,6 @@ export const CLOTH_VERT = /* glsl */ `
 ${ON}
 in uint point, piece;
 in vec2 flat2;
-in vec4 fade;
 out vec3 vPos, vNormal, vFade;
 out vec2 vFlat;
 out float vOpen;
@@ -39,8 +38,9 @@ flat out int vPiece;
 void main() {
   vec4 p = cell(point, 0);
   vPos = street(p.xyz);
-  vNormal = turn(cell(point, uRows).xyz);
-  vOpen = p.w; vFade = fade.xyz; vFlat = flat2; vPiece = int(piece);
+  vec4 n = cell(point, uRows);
+  vNormal = turn(n.xyz);
+  vOpen = p.w; vFade = vec3(floor(n.w) / 255., fract(n.w) * 1.0039, 0.); vFlat = flat2; vPiece = int(piece);
   send(vPos);
 }
 `;
@@ -116,10 +116,11 @@ float worn(vec2 q, vec3 fade, float edge, float years) {
   vec2 d = vec2(q.x * .555 + q.y * .832, q.x * .832 - q.y * .555);
   vec4 cloud = grain(q * 3.25), wide = grain(q * vec2(1.8, 1.1)), ends = grain(vec2(q.x * 96., q.y * 11.)), fleck = grain(vec2(d.x * 22., d.y * 88.));
   float fine = (ends.r - .5) * .42 + (fleck.g - .5) * .50, drift = (cloud.b - .5) * .34 + (wide.a - .5) * .46;
-  // a ridge whitens only at its very top; where the edge runs out the twill breaks it into flecks
-  float top = clamp((fold + fine * .5 - .05) / .80, 0., 1.), low = min(fold, 0.);
-  float w = (.14 + rub * .50) * (1. + drift + fine * .75) * (1. + .34 * low) + top * top * (3. - 2. * top) * (.16 + .14 * rub) + edge * (.75 + .5 * cloud.r) * .36;
-  return max(0., w * years) + .014;
+  // hollows keep their blue, ridges lose it, and single threads tear the edge between the two
+  float w = (.085 + .58 * rub) * (1. + .34 * min(fold, 0.) + drift);
+  w += .27 * max(fold, 0.) * (.5 + .7 * rub) * (1. + 1.1 * fine);
+  w *= 1. + .75 * fine;
+  return max(0., (w + .27 * edge) * years) + .012;
 }
 // what a body and a wash press into the cloth: soft dents that no mesh is fine enough for
 vec2 dents(vec2 q) { return (grain(q * 6.).rg - .5) * .07 + (grain(q * 23. + .3).ba - .5) * .025; }

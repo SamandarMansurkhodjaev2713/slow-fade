@@ -49,7 +49,7 @@ export class Stage {
     const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
     if (!w || !h) return;
     [this.width, this.height] = [w, h];
-    this.best = Math.min(devicePixelRatio, w < 700 ? 2 : 1.75, Math.sqrt(4.2e6 / (w * h)));
+    this.best = Math.min(devicePixelRatio, w < 700 ? 2 : 1.6, Math.sqrt(3.4e6 / (w * h)));
     this.world.resize(w, h, this.best);
     this.world.sharpen(this.share);
     this.scenery?.resize(w, h);

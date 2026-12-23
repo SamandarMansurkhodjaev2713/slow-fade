@@ -75,7 +75,7 @@ export class Home implements Scenery {
   ) {
     this.stage = new Stage(canvas);
     const { world, calm } = this.stage;
-    this.pair = new Garment(world, models);
+    this.pair = new Garment(world, models, innerWidth >= 700);
     this.label = new Label(world, this.pair);
     this.bench = new Bench(world, innerWidth < 700 ? 520 : 900);
     this.director = new Director(world, this.pair);
@@ -95,7 +95,7 @@ export class Home implements Scenery {
     const { world } = this.stage;
     const { renderer, scene, camera } = world;
     for (const part of world.street) part.visible = false;
-    const pair = this.pair.load(innerWidth >= 700).then(
+    const pair = this.pair.load().then(
       () => true,
       () => false,
     );
@@ -148,6 +148,10 @@ export class Home implements Scenery {
     this.known = this.place > 0.05 ? 0 : 1;
     this.html.classList.add('ready');
     this.stir();
+    for (const name of ['taper', 'wide'] as const) {
+      await idle();
+      await this.pair.cut(name).catch(() => undefined);
+    }
     marks.watch(() => {
       clearTimeout(this.sewing);
       this.sewing = window.setTimeout(() => this.embroider(), 900);

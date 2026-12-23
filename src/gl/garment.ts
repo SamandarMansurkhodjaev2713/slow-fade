@@ -1,7 +1,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   DataTexture,
   FloatType,
   Group,
@@ -15,12 +14,12 @@ import {
   NoColorSpace,
   type RawShaderMaterial,
   RGBAFormat,
-  type Texture,
+  Texture,
   Vector3,
   Vector4,
 } from 'three';
 import { mix, smooth, span } from '../motion/ease';
-import type { Cut } from '../state/cuts';
+import { type Cut, CUT_NAMES } from '../state/cuts';
 import { COMMON, DENIM, LIGHT } from './denim.glsl';
 import {
   CLOTH_FRAG,
@@ -32,7 +31,8 @@ import {
   STITCH_VERT,
 } from './garment.glsl';
 import { COTTON, WEAR } from './jeans.glsl';
-import { loadPack, type Pack } from './pack';
+import type { Pack, Shape } from './pack';
+import type { Order } from './pack.worker';
 import { hide } from './print';
 import type { World } from './world';
 
@@ -42,15 +42,8 @@ export const KNEE: Spot = [1, 0.12, -0.32];
 /** A place on the pattern. The same place on the worn pair is found once and then followed. */
 export type Spot = readonly [piece: number, x: number, y: number];
 
-/** How much of its width a leg keeps at the thigh, the knee and the hem. The straight one is as sewn. */
-const LEGS: Record<Cut, readonly [number, number, number]> = {
-  straight: [1, 1, 1],
-  taper: [1.02, 0.88, 0.74],
-  wide: [1.1, 1.26, 1.36],
-};
-const BINS = 48;
-/** Heights on the standing pair, metres: middle of the knee, crotch, where the hip begins. */
-const [AT_KNEE, CROTCH, HIP] = [0.42, 0.7, 0.86];
+/** Cuts that have a simulation of their own. */
+const SIMULATED: readonly Cut[] = [];
 
 /** The first months take the most dye: how far a pair has faded after so many of them. */
 export const worn = (months: number): number => (Math.max(0, months) / 24) ** 0.62;
@@ -87,13 +80,12 @@ export class Garment {
     uHide: { value: null as Texture | null },
   };
   private pack: Pack | null = null;
+  private clerk: Worker | null = null;
   private table = new Float32Array(0);
   private texture: DataTexture | null = null;
   /** Points as they are now, before the pair is turned and put on its place. */
   private now = new Float32Array(0);
-  private leg: { point: number; side: number }[] = [];
-  /** Middle of each leg at each height, both sides, for each moment of the step. */
-  private bones = new Float32Array(0);
+  private readonly shapes = new Map<Cut, Shape>();
   private flat: { point: number; x: number; y: number; pull: number }[] = [];
   private readonly spots = new Map<string, number>();
   private pose_ = '';
@@ -102,6 +94,7 @@ export class Garment {
   constructor(
     private readonly world: World,
     private readonly models: string,
+    private readonly fine: boolean,
   ) {
     this.group.visible = false;
     world.scene.add(this.group);
@@ -119,21 +112,39 @@ export class Garment {
     return this.pack?.stride ?? 0;
   }
 
-  async load(fine: boolean): Promise<void> {
+  async load(): Promise<void> {
     const [pack, picture] = await Promise.all([
-      loadPack(`${this.models}pair.bin`),
+      this.ask<Pack>({ url: this.file('pair') }),
       fetch(`${this.models}relief.webp`)
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
         .then((b) => createImageBitmap(b, { colorSpaceConversion: 'none' })),
     ]);
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = [picture.width, picture.height];
-    canvas.getContext('2d')?.drawImage(picture, 0, 0);
-    picture.close();
-    this.sew(pack, canvas, fine);
+    this.sew(pack, picture);
+  }
+  private file(name: string): string {
+    return `${this.models}${name}${this.fine ? '' : '-far'}.bin`;
+  }
+  /** Files are opened on another thread: the loom is weaving meanwhile, and it may not stumble. */
+  private ask<T>(order: Order): Promise<T> {
+    this.clerk ??= new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' });
+    const { clerk } = this;
+    return new Promise<T>((done, fail) => {
+      clerk.onmessage = (e: MessageEvent<T | null>) =>
+        e.data ? done(e.data) : fail(new Error(order.url));
+      clerk.onerror = () => fail(new Error(order.url));
+      clerk.postMessage(order);
+    });
+  }
+  /** Another cut of the same cloth. Until it is here, or if it never comes, a taken-in straight one stands in. */
+  async cut(name: Cut): Promise<void> {
+    if (!SIMULATED.includes(name) || !this.pack) return;
+    const shape = await this.ask<Shape>({ url: this.file(name), shape: true });
+    if (shape.points.length !== this.pack.shapes.straight.points.length) return;
+    this.shapes.set(name, shape);
+    this.pose_ = '';
   }
 
-  private sew(pack: Pack, picture: HTMLCanvasElement, fine: boolean): void {
+  private sew(pack: Pack, picture: ImageBitmap): void {
     const u = this.uniforms;
     const { count, cloth, parts, stitches, relief } = pack;
     const rows = Math.ceil(count / ACROSS);
@@ -143,7 +154,8 @@ export class Garment {
     t.minFilter = t.magFilter = NearestFilter;
     this.texture = u.uPoints.value = t;
     u.uRows.value = rows;
-    const r = new CanvasTexture(picture);
+    const r = new Texture(picture);
+    r.needsUpdate = true;
     r.flipY = false;
     r.colorSpace = NoColorSpace;
     r.minFilter = LinearMipmapLinearFilter;
@@ -162,7 +174,6 @@ export class Garment {
     g.setAttribute('point', names(cloth.point, 1));
     g.setAttribute('piece', names(cloth.piece, 1));
     g.setAttribute('flat2', new BufferAttribute(cloth.flat, 2));
-    g.setAttribute('fade', measures(cloth.fade, 4));
     g.setIndex(new BufferAttribute(cloth.index, 1));
 
     const p = new BufferGeometry();
@@ -177,7 +188,7 @@ export class Garment {
     p.setIndex(new BufferAttribute(parts.index, 1));
 
     // one stitch: a short round thread that comes up out of the cloth and goes back into it
-    const [rings, sides] = fine ? [5, 6] : [3, 5];
+    const [rings, sides] = this.fine ? [5, 6] : [3, 5];
     const at: number[] = [];
     const index: number[] = [];
     for (let i = 0; i < rings; i++)
@@ -226,9 +237,9 @@ export class Garment {
     this.pose(0, 'straight', 'straight', 0, 0);
   }
 
-  /** What has to be known about the pattern before anything moves. */
+  /** Which points of the knee the first screen is made of. */
   private measure(pack: Pack): void {
-    const { cloth, count, phases, points } = pack;
+    const { cloth } = pack;
     const seen = new Set<number>();
     const [piece, kx, ky] = KNEE;
     const sign = pack.mirror[piece] ?? 1;
@@ -241,34 +252,7 @@ export class Garment {
       seen.add(point);
       this.flat.push({ point, x, y, pull });
     });
-    for (let i = 0; i < count; i++) {
-      if ((points[i * 3 + 1] ?? 0) < HIP) this.leg.push({ point: i, side: 0 });
-    }
-    // the crotch parts the legs; above it each point goes with the leg it hangs over
-    const sided = new Int8Array(count);
-    cloth.point.forEach((point, i) => (sided[point] = (cloth.piece[i] ?? 0) % 2 ? 1 : -1));
-    this.leg = this.leg.filter((l) => {
-      l.side = sided[l.point] ?? 0;
-      return l.side !== 0;
-    });
-    this.bones = new Float32Array(phases * BINS * 4);
-    const n = new Float32Array(BINS * 2);
-    for (let p = 0; p < phases; p++) {
-      n.fill(0);
-      const at = p * BINS * 4;
-      for (const { point, side } of this.leg) {
-        const k = (p * count + point) * 3;
-        const bin = Math.min(BINS - 1, Math.floor(((points[k + 1] ?? 0) / HIP) * BINS));
-        const s = side > 0 ? 0 : 1;
-        const o = at + (bin * 2 + s) * 2;
-        this.bones[o] = (this.bones[o] ?? 0) + (points[k] ?? 0);
-        this.bones[o + 1] = (this.bones[o + 1] ?? 0) + (points[k + 2] ?? 0);
-        n[bin * 2 + s] = (n[bin * 2 + s] ?? 0) + 1;
-      }
-      for (let b = 0; b < BINS * 2; b++)
-        for (const k of [0, 1])
-          this.bones[at + b * 2 + k] = (this.bones[at + b * 2 + k] ?? 0) / Math.max(1, n[b] ?? 1);
-    }
+    for (const name of CUT_NAMES) this.shapes.set(name, pack.shapes[name]);
   }
 
   /** Number of the drawn point nearest to a place on the pattern. */
@@ -308,31 +292,35 @@ export class Garment {
     const key = [this.walks ? phase : 0, from, to, from === to ? 0 : t, roll].join();
     if (key === this.pose_) return;
     this.pose_ = key;
-    const { count, phases, points } = pack;
+    const {
+      count,
+      phases,
+      shapes: { straight },
+    } = pack;
     const f = (((phase % 1) + 1) % 1) * phases;
     const p0 = Math.floor(f) % phases;
     const p1 = (p0 + 1) % phases;
     const k1 = phases > 1 ? f - Math.floor(f) : 0;
-    if (!k1) now.set(points.subarray(p0 * count * 3, (p0 + 1) * count * 3));
-    else {
-      // a curve through four moments: a leg has no corners in time
-      const at = (k: number): number => ((p0 + k + phases) % phases) * count * 3;
-      const [a, b, c, d] = [at(-1), at(0), at(1), at(2)];
-      const [q, r] = [k1 * k1, k1 * k1 * k1];
-      const [wa, wb, wc, wd] = [
-        -0.5 * r + q - 0.5 * k1,
-        1.5 * r - 2.5 * q + 1,
-        -1.5 * r + 2 * q + 0.5 * k1,
-        0.5 * r - 0.5 * q,
-      ];
-      for (let i = 0; i < count * 3; i++)
-        now[i] =
-          (points[a + i] ?? 0) * wa +
-          (points[b + i] ?? 0) * wb +
-          (points[c + i] ?? 0) * wc +
-          (points[d + i] ?? 0) * wd;
-    }
-    this.tailor(from, to, t, p0, p1, k1);
+    const [one, two] = [this.shapes.get(from) ?? straight, this.shapes.get(to) ?? straight];
+    // a curve through four moments: a leg has no corners in time
+    const [q, r] = [k1 * k1, k1 * k1 * k1];
+    const moments = [
+      [-1, -0.5 * r + q - 0.5 * k1],
+      [0, 1.5 * r - 2.5 * q + 1],
+      [1, -1.5 * r + 2 * q + 0.5 * k1],
+      [2, 0.5 * r - 0.5 * q],
+    ] as const;
+    now.fill(0);
+    for (const [{ points }, share] of [
+      [one, one === two ? 1 : 1 - t],
+      [two, one === two ? 0 : t],
+    ] as const)
+      for (const [step, weight] of moments) {
+        const w = weight * share;
+        const at = ((p0 + step + phases) % phases) * count * 3;
+        if (w)
+          for (let i = 0; i < count * 3; i++) now[i] = (now[i] ?? 0) + (points[at + i] ?? 0) * w;
+      }
     if (roll > 0 && sheet)
       for (const { point, x, y, pull } of this.flat) {
         const k = point * 3;
@@ -368,53 +356,24 @@ export class Garment {
       table[o] = now[k] ?? 0;
       table[o + 1] = now[k + 1] ?? 0;
       table[o + 2] = now[k + 2] ?? 0;
-      table[o + 3] = mix(pack.open[p0 * count + i] ?? 0, pack.open[p1 * count + i] ?? 0, k1) / 252;
+      table[o + 3] =
+        mix(
+          mix(one.open[p0 * count + i] ?? 0, one.open[p1 * count + i] ?? 0, k1),
+          mix(two.open[p0 * count + i] ?? 0, two.open[p1 * count + i] ?? 0, k1),
+          t,
+        ) / 252;
       const n = N + o;
       const l = Math.hypot(table[n] ?? 0, table[n + 1] ?? 0, table[n + 2] ?? 0) || 1;
       for (let e = 0; e < 3; e++) table[n + e] = (table[n + e] ?? 0) / l;
+      // wear rides along with the normal: whole steps of rubbing, and the fold in what is left over
+      const [rub, fold] = [k - i, k - i + 1];
+      table[n + 3] =
+        Math.round(mix(one.worn[rub] ?? 0, two.worn[rub] ?? 0, t)) +
+        mix(one.worn[fold] ?? 0, two.worn[fold] ?? 0, t) / 256;
     }
     this.texture.needsUpdate = true;
   }
 
-  /** Takes the legs in or lets them out round their own middle, the way a tailor would. */
-  private tailor(from: Cut, to: Cut, t: number, p0: number, p1: number, k1: number): void {
-    if (from === 'straight' && (to === 'straight' || t <= 0)) return;
-    const { now, bones } = this;
-    const [a, b] = [LEGS[from], LEGS[to]];
-    const [thigh, knee, hem] = [0, 1, 2].map((i) => mix(a[i] ?? 1, b[i] ?? 1, t));
-    for (const { point, side } of this.leg) {
-      const k = point * 3;
-      const y = now[k + 1] ?? 0;
-      const wide =
-        y > AT_KNEE
-          ? mix(
-              mix(knee ?? 1, thigh ?? 1, smooth(span(y, AT_KNEE, CROTCH))),
-              1,
-              smooth(span(y, CROTCH, HIP)),
-            )
-          : mix(hem ?? 1, knee ?? 1, smooth(span(y, 0.03, AT_KNEE)));
-      const f = Math.min(BINS - 1.001, Math.max(0, (y / HIP) * BINS - 0.5));
-      const bin = Math.floor(f);
-      const s = side > 0 ? 0 : 1;
-      const bone = (axis: number): number => {
-        const at = (p: number, n: number): number => bones[(p * BINS + n) * 4 + s * 2 + axis] ?? 0;
-        return mix(
-          mix(at(p0, bin), at(p0, bin + 1), f - bin),
-          mix(at(p1, bin), at(p1, bin + 1), f - bin),
-          k1,
-        );
-      };
-      const [cx, cz] = [bone(0), bone(1)];
-      let x = cx + ((now[k] ?? 0) - cx) * wide;
-      // the legs may touch, but they do not go through each other
-      if (y < CROTCH + 0.06 && wide > 1)
-        x =
-          side *
-          Math.max(side * x, mix(0.004, side * x, smooth(span(y, CROTCH - 0.02, CROTCH + 0.06))));
-      now[k] = x;
-      now[k + 2] = cz + ((now[k + 2] ?? 0) - cz) * wide;
-    }
-  }
   /** Materials, for whoever prepares shaders ahead of time. */
   get meshes(): readonly Mesh[] {
     return this.parts;

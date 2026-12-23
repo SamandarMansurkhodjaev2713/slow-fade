@@ -1,3 +1,6 @@
+import type { Cut } from '../state/cuts';
+import { tailored } from './tailor';
+
 /**
  * A sewn pair as the pattern cutter packed it: points of the simulated cloth, the flat pattern they
  * were cut from, and everything a machinist adds. Added parts know which three points they hang on,
@@ -14,14 +17,11 @@ export interface Pack {
   readonly rise: number;
   readonly mirror: readonly number[];
   readonly relief: Relief;
-  /** Phase after phase, x y z for each point. */
-  readonly points: Float32Array;
-  readonly open: Uint8Array;
+  readonly shapes: Readonly<Record<Cut, Shape>>;
   readonly cloth: {
     readonly point: Uint16Array;
     readonly piece: Uint8Array;
     readonly flat: Float32Array;
-    readonly fade: Uint8Array;
     readonly index: Uint16Array;
   };
   /** Triangles of the band: it is drawn as a part, but its points still need normals. */
@@ -47,6 +47,15 @@ export interface Pack {
     readonly look: Uint8Array;
   };
 }
+/** One cut on one body. Every cut keeps the same points in the same order, so one can turn into another. */
+export interface Shape {
+  /** Phase after phase, x y z for each point. */
+  readonly points: Float32Array;
+  /** How much sky a point sees, 0 to 252. */
+  readonly open: Uint8Array;
+  /** Rubbed by the world, and crest or hollow of a fold: two numbers a point. */
+  readonly worn: Uint8Array;
+}
 export interface Relief {
   readonly origin: readonly [number, number];
   readonly size: readonly [number, number];
@@ -71,7 +80,12 @@ interface Header {
 /** Parts whose pattern runs from 0 to 1 instead of metres: hide, printed label, woven tab. */
 const PICTURES = new Set([5, 6, 9]);
 
-export async function loadPack(url: string): Promise<Pack> {
+interface File {
+  readonly head: Header;
+  /** Numbers of one block. Their low bytes are stored together, then the high ones. */
+  readonly read: (name: string) => Int32Array;
+}
+async function unpack(url: string): Promise<File> {
   const reply = await fetch(url);
   if (!reply.ok || !reply.body) throw new Error(`${reply.status} ${url}`);
   const raw = await new Response(
@@ -80,8 +94,6 @@ export async function loadPack(url: string): Promise<Pack> {
   const size = new DataView(raw).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size))) as Header;
   const start = 4 + size;
-
-  /** Numbers of one block. Their low bytes are stored together, then the high ones. */
   const read = (name: string): Int32Array => {
     const [at, n, type] = head.blocks[name] ?? [0, 0, '<u1'];
     const width = Number(type[2]);
@@ -95,6 +107,43 @@ export async function loadPack(url: string): Promise<Pack> {
       for (let i = 0; i < n; i++) out[i] = ((out[i] ?? 0) << spare) >> spare;
     return out;
   };
+  return { head, read };
+}
+
+function shapeOf({ head, read }: File): Shape {
+  const { points: count, phases } = head;
+  const parent = read('parent');
+  const steps = read('points');
+  const points = new Float32Array(phases * count * 3);
+  const sum = new Int32Array(count * 3);
+  const move = new Int32Array(count);
+  let low = Infinity;
+  for (let p = 0; p < phases; p++)
+    for (let axis = 0; axis < 3; axis++)
+      for (let i = 0, at = (p * 3 + axis) * count; i < count; i++, at++) {
+        const d = (steps[at] ?? 0) + (i ? (move[i - (parent[i] ?? 1)] ?? 0) : 0);
+        move[i] = d;
+        const k = i * 3 + axis;
+        const v = (sum[k] = (sum[k] ?? 0) + d) * head.unit;
+        points[(p * count + i) * 3 + axis] = v;
+        if (axis === 1) low = Math.min(low, v);
+      }
+  // the lowest folded edge is two millimetres under the lowest point of cloth: that is where the slabs are
+  for (let i = 1; i < points.length; i += 3) points[i] = (points[i] ?? 0) - low + 0.0022;
+  const ao = read('ao');
+  const open = new Uint8Array(phases * count);
+  for (let i = 0; i < ao.length; i++)
+    open[i] = Math.min(252, ((i >= count ? (open[i - count] ?? 0) / 4 : 0) + (ao[i] ?? 0)) * 4);
+  const fade = read('fade');
+  const worn = new Uint8Array(count * 2);
+  for (let i = 0; i < count; i++) worn.set([fade[i] ?? 0, fade[count + i] ?? 128], i * 2);
+  return { points, open, worn };
+}
+export const loadShape = async (url: string): Promise<Shape> => shapeOf(await unpack(url));
+
+export async function loadPack(url: string): Promise<Pack> {
+  const file = await unpack(url);
+  const { head, read } = file;
   /** Rows of a table become columns: x x x y y y z z z to xyz xyz xyz. */
   const woven = <T extends { [i: number]: number }>(
     name: string,
@@ -116,38 +165,11 @@ export async function loadPack(url: string): Promise<Pack> {
     return Uint16Array.from(v, (d) => (sum += d));
   };
 
-  const { points: count, phases } = head;
-  const parent = read('parent');
-  const steps = read('points');
-  const points = new Float32Array(phases * count * 3);
-  const sum = new Int32Array(count * 3);
-  const move = new Int32Array(count);
-  for (let p = 0; p < phases; p++)
-    for (let axis = 0; axis < 3; axis++)
-      for (let i = 0, at = (p * 3 + axis) * count; i < count; i++, at++) {
-        const d = (steps[at] ?? 0) + (i ? (move[i - (parent[i] ?? 1)] ?? 0) : 0);
-        move[i] = d;
-        const k = i * 3 + axis;
-        sum[k] = (sum[k] ?? 0) + d;
-        points[(p * count + i) * 3 + axis] = (sum[k] ?? 0) * head.unit;
-      }
-  // the lowest folded edge is three millimetres under the lowest point of cloth: that is where the slabs are
-  let low = Infinity;
-  for (let i = 1; i < points.length; i += 3) low = Math.min(low, points[i] ?? 0);
-  for (let i = 1; i < points.length; i += 3) points[i] = (points[i] ?? 0) - low + 0.0035;
-
-  const ao = read('ao');
-  const open = new Uint8Array(phases * count);
-  for (let i = 0; i < ao.length; i++)
-    open[i] = Math.min(255, ((i >= count ? (open[i - count] ?? 0) / 4 : 0) + (ao[i] ?? 0)) * 4);
-
   const point = Uint16Array.from(read('dpoint'));
-  const drawn = point.length;
-  const worn = woven('fade', 3, new Uint8Array(count * 3));
-  const fade = new Uint8Array(drawn * 4);
-  point.forEach((p, i) => {
-    for (let k = 0; k < 3; k++) fade[i * 4 + k] = worn[p * 3 + k] ?? 0;
-  });
+  const piece = Uint8Array.from(read('dpiece'));
+  const side = new Int8Array(head.points);
+  point.forEach((p, i) => (side[p] = (piece[i] ?? 0) % 2 ? 1 : -1));
+  const straight = shapeOf(file);
   const kind = Uint8Array.from(read('pmat'));
   const m = kind.length;
   const smat = read('smat');
@@ -157,21 +179,23 @@ export async function loadPack(url: string): Promise<Pack> {
   for (let i = 0; i < n; i++) look.set([slen[i] ?? 0, stone[i] ?? 0, smat[i] ?? 0, 0], i * 4);
 
   return {
-    count,
-    phases,
+    count: head.points,
+    phases: head.phases,
     period: head.period,
     stride: head.stride,
     inseam: head.L,
     rise: head.rise,
     mirror: head.mirror,
     relief: head.relief,
-    points,
-    open,
+    shapes: {
+      straight,
+      taper: tailored(straight, side, 'taper'),
+      wide: tailored(straight, side, 'wide'),
+    },
     cloth: {
       point,
-      piece: Uint8Array.from(read('dpiece')),
-      flat: woven('duv', 2, new Float32Array(drawn * 2), head.uv),
-      fade,
+      piece,
+      flat: woven('duv', 2, new Float32Array(point.length * 2), head.uv),
       index: summed('tris'),
     },
     band: summed('band'),

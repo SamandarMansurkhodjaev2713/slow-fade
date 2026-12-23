@@ -37,7 +37,7 @@ export class Fitting implements Scenery {
   ) {
     this.stage = new Stage(canvas);
     const { world } = this.stage;
-    this.pair = new Garment(world, models);
+    this.pair = new Garment(world, models, innerWidth >= 700);
     this.director = new Director(world, this.pair);
     this.pair.group.visible = true;
     world.uniforms.uRoll.value = 1;
@@ -52,7 +52,8 @@ export class Fitting implements Scenery {
     const { renderer, scene, camera } = world;
     try {
       await document.fonts.load('800 40px Franklin');
-      await this.pair.load(innerWidth >= 700);
+      await this.pair.load();
+      await this.pair.cut(this.cut).catch(() => undefined);
       this.pair.pose(this.phase, 'straight', this.cut, 1, 0);
       await Promise.all([
         renderer.compileAsync(scene, camera),
