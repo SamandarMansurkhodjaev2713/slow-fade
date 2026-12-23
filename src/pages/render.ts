@@ -1,5 +1,15 @@
 import type { Content } from '../content/en';
-import { type Cut, CUTS, CUT_NAMES, LEGS, measure, raw, WAISTS, WEIGHTS } from '../state/cuts';
+import {
+  type Cut,
+  CUTS,
+  CUT_NAMES,
+  isCut,
+  LEGS,
+  measure,
+  raw,
+  WAISTS,
+  WEIGHTS,
+} from '../state/cuts';
 
 export type Page = 'home' | Cut | 'mill' | 'care' | 'order' | 'lost';
 export const FILES: Record<Page, string> = {
@@ -65,7 +75,7 @@ const footer = ({ t, page }: Context): string => `<footer class="foot">
 <p>${t.foot.about}</p><p>${t.foot.demo}</p>
 <div class="wear"><button type="button" class="line" data-fresh>${t.foot.fresh}</button>
 <button type="button" class="line" data-stop data-on="${t.foot.resume}" data-off="${t.foot.stop}" aria-pressed="false">${t.foot.stop}</button>
-${page === 'home' ? `<button type="button" class="line" data-pace data-on="${t.nav.walkOff}" data-off="${t.nav.walkOn}" aria-pressed="false">${t.nav.walkOn}</button>` : ''}
+${page === 'home' || isCut(page) ? `<button type="button" class="line" data-pace data-on="${t.nav.walkOff}" data-off="${t.nav.walkOn}" aria-pressed="false">${t.nav.walkOn}</button>` : ''}
 <a class="line" href="${link('care')}">${t.nav.care}</a></div>
 <div class="ask" hidden><p>${t.foot.ask}</p><button type="button" class="line" data-keep>${t.foot.keep}</button> <button type="button" class="line" data-raw>${t.foot.raw}</button></div>
 </footer>`;
@@ -86,8 +96,8 @@ function home(c: Context): string {
   return `<main id="main">
 <section class="hero" id="cloth" data-at="cloth">
 <h1><span>Slow</span> <span>Fade</span></h1>
-<div class="under"><p class="lead">${t.hero.lead}</p>
-<p class="hint" role="status" data-hint data-touch="${t.hero.rubTouch}" data-marked="${t.hero.marked}" data-back="${t.hero.back}">${t.hero.rub}</p></div>
+<div class="under"><p class="lead tape">${t.hero.lead}</p>
+<p class="hint tape" role="status" data-hint data-touch="${t.hero.rubTouch}" data-marked="${t.hero.marked}" data-back="${t.hero.back}">${t.hero.rub}</p></div>
 <div class="rub" data-rub aria-hidden="true"></div>
 </section>
 <section class="walk" id="walk" aria-label="${t.walk.title}">
@@ -107,13 +117,15 @@ ${CUT_NAMES.map(
 <p class="price">${t.cuts.from(CUTS[k].price)}</p>${patch(link(k), t.cuts.look[k])}</div>${still(k, t.cuts.alts[k])}</article>`,
 ).join('')}
 </section>
-<section class="stop why" id="why" data-at="why"><div class="words"><h2>${t.why.title}</h2><p>${t.why.text}</p><p><a class="line" href="${link('mill')}">${t.why.link}</a></p></div>${still('thread', t.why.alt)}</section>
-<section class="stop inside" id="inside" data-at="label"><div class="words"><h2>${t.label.title}</h2><p data-label-text data-none="${t.label.none}">${t.label.text}</p>
+<section class="stop why" id="why" data-at="why"><div class="words tape"><h2>${t.why.title}</h2><p>${t.why.text}</p><p><a class="line" href="${link('mill')}">${t.why.link}</a></p></div>${still('thread', t.why.alt)}</section>
+<section class="stop inside" id="inside" data-at="label"><div class="words tape"><h2>${t.label.title}</h2><p data-label-text data-none="${t.label.none}">${t.label.text}</p>
 <fieldset><legend>${t.label.waist}</legend><div class="sizes">${options('w', WAISTS, 32)}</div></fieldset>
 <fieldset><legend>${t.label.leg}</legend><div class="sizes">${options('l', LEGS, 32)}</div></fieldset>
 ${patch(link('straight'), t.label.start, 'go')}</div>${still('label', t.label.alt)}</section>
 </main>`;
 }
+
+const WORLD = '<canvas id="world" aria-hidden="true"></canvas>';
 
 function pair(c: Context, cut: Cut): string {
   const { t } = c;
@@ -124,9 +136,9 @@ function pair(c: Context, cut: Cut): string {
     t.lang === 'ru' ? v.toFixed(1).replace('.', ',') : v.toFixed(1);
   const rows = Object.entries(p.rows) as [keyof typeof p.rows, string][];
   return `<main id="main" class="pair" data-cut="${cut}">
-<div class="fitting">${still(cut, t.cuts.alts[cut], true)}
-<div class="turn" data-turn role="slider" tabindex="0" aria-label="${p.turnLabel}" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"><span>${p.turn}</span></div>
-<label class="months"><span>${p.worn} <output data-months>${p.months(0)}</output></span><input type="range" min="0" max="24" step="1" value="0" data-worn></label></div>
+<div class="fitting">${WORLD}${still(cut, t.cuts.alts[cut], true)}
+<div class="turn" data-turn role="slider" tabindex="0" aria-label="${p.turnLabel}" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"><span class="tape">${p.turn}</span></div>
+<label class="months tape"><span>${p.worn} <output data-months>${p.months(0)}</output></span><input type="range" min="0" max="24" step="1" value="0" data-worn></label></div>
 <div class="sheet"><nav class="tabs" aria-label="${t.nav.cuts}">${CUT_NAMES.map((k) => `<a href="${link(k)}"${k === cut ? ' aria-current="page"' : ''}>${t.cuts.names[k]}</a>`).join('')}</nav>
 <h1>${t.cuts.names[cut]}</h1><p class="lead">${t.cuts.texts[cut]}</p>
 <form class="choose" novalidate>
@@ -146,7 +158,7 @@ ${press(p.add(CUTS[cut].price), 'type="submit" data-add')}
 
 const mill = (c: Context): string => {
   const { t } = c;
-  return `<main id="main" class="mill"><div class="words"><h1>${t.mill.title}</h1><p>${t.mill.text}</p>
+  return `<main id="main" class="mill"><div class="words tape"><h1>${t.mill.title}</h1><p>${t.mill.text}</p>
 <label class="dips"><span>${t.mill.dips}</span><output data-dips>${t.mill.count(12)}</output><input type="range" min="1" max="12" step="1" value="12" data-vat></label>
 <p class="note" role="status" data-note>${t.mill.notes.at(-1) ?? ''}</p>
 <canvas class="swatches" role="img" aria-label="${t.mill.swatches}" data-swatches width="640" height="120"></canvas>
@@ -172,7 +184,7 @@ ${press(o.pay(0), 'type="submit" data-pay')}
 };
 
 const lost = ({ t }: Context): string =>
-  `<main id="main" class="lost"><div class="hole" data-hole></div><div class="words"><h1>${t.lost.title}</h1><p>${t.lost.text}</p><p class="how" role="status" data-how data-done="${t.lost.done}">${t.lost.how}</p><p class="acts"><button type="button" class="line" data-lay>${t.lost.button}</button> <a class="line" href="./">${t.lost.home}</a></p></div></main>`;
+  `<main id="main" class="lost"><div class="hole" data-hole></div><div class="words tape"><h1>${t.lost.title}</h1><p>${t.lost.text}</p><p class="how" role="status" data-how data-done="${t.lost.done}">${t.lost.how}</p><p class="acts"><button type="button" class="line" data-lay>${t.lost.button}</button> <a class="line" href="./">${t.lost.home}</a></p></div></main>`;
 
 function body(c: Context): string {
   switch (c.page) {
@@ -208,7 +220,7 @@ export function render(template: string, t: Content, page: Page): string {
 <link rel="icon" href="${ICON}"><link rel="alternate" vite-ignore hreflang="${t.other.lang}" href="${twin || './'}">
 <link rel="preload" href="/fonts/${t.lang === 'ru' ? 'franklin-c' : 'franklin'}.woff2" as="font" type="font/woff2" crossorigin>
 <script>${ROUTE}</script>`;
-  const html = `<a id="top"></a>${header(c)}<canvas id="world" aria-hidden="true"></canvas>${body(c)}${page === 'lost' ? '' : footer(c)}`;
+  const html = `<a id="top"></a>${header(c)}${isCut(page) ? '' : WORLD}${body(c)}${page === 'lost' ? '' : footer(c)}`;
   return template
     .replace('<html>', `<html lang="${t.lang}" data-page="${page}">`)
     .replace('<!--head-->', head)

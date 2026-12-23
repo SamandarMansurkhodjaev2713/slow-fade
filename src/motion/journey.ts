@@ -11,13 +11,69 @@ export class Journey {
     this.names = this.places.map((p) => p.dataset['at'] ?? '');
     this.measure();
   }
+  /** Where the words of each place stand on the screen, pixels. They do not move while they can be read. */
+  private texts: ({
+    el: HTMLElement;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    shown: number;
+  } | null)[] = [];
   measure(): void {
     const y = scrollY;
+    this.texts = this.places.map((p, i) => {
+      const el = p.querySelector<HTMLElement>('.words');
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      const { offsetHeight: height, offsetWidth: width } = el;
+      const left =
+        p.getBoundingClientRect().left + el.offsetLeft - (el.offsetParent === p ? 0 : p.offsetLeft);
+      const top =
+        style.top === 'auto'
+          ? innerHeight - height - parseFloat(style.bottom)
+          : parseFloat(style.top) - height / 2;
+      return {
+        el,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        shown: this.texts[i]?.shown ?? 1,
+      };
+    });
     // a place is reached when its text stands in the middle of the screen
     this.tops = this.places.map((p, i) => {
       if (!i) return 0;
       const r = p.getBoundingClientRect();
       return r.top + y + (r.height - innerHeight) / 2;
+    });
+  }
+  /**
+   * Words are read standing still and leave before the camera moves on, so they never run over the
+   * pair. The two nearest are reported: the wall keeps a clean patch behind them.
+   */
+  speak(
+    at: number,
+    clean: (
+      slot: 0 | 1,
+      share: number,
+      box: { left: number; top: number; right: number; bottom: number },
+    ) => void,
+  ): void {
+    let slot: 0 | 1 = 0;
+    this.texts.forEach((t, i) => {
+      if (!t) return;
+      const show = Math.round(clamp(1.35 - Math.abs(at - i) * 7) * 40) / 40;
+      if (show !== t.shown) {
+        t.shown = show;
+        t.el.style.opacity = String(show);
+        t.el.style.pointerEvents = show > 0.5 ? '' : 'none';
+      }
+      const near = clamp(1.6 - Math.abs(at - i) * 4);
+      if (!near || slot > 1) return;
+      clean(slot, near, t);
+      slot = 1;
     });
   }
   index(name: string): number {

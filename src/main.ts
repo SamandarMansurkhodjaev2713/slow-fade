@@ -1,16 +1,22 @@
 import './styles/base.css';
 import './styles/home.css';
 import './styles/pages.css';
+import { Sound } from './audio/cloth';
 import { onLanguage } from './content';
+import type { Mill } from './gl/cloth';
+import type { Fitting } from './gl/fitting';
 import type { Home } from './gl/home';
 import { isCut } from './state/cuts';
 import { marks } from './state/marks';
 import { bindSize } from './state/size';
+import { startLost } from './ui/lost';
+import { startMill } from './ui/mill';
 import { startOrder } from './ui/order';
 import { startPair } from './ui/pair';
 import { Seam } from './ui/seam';
 import { startSettings } from './ui/settings';
 import { Tongue } from './ui/tongue';
+import { startTurn } from './ui/turn';
 
 const html = document.documentElement;
 const page = html.dataset['page'];
@@ -28,25 +34,69 @@ const drawable = (): boolean => {
   }
 };
 
-new Tongue();
-new Seam();
-let home: Home | null = null;
-startSettings((walking) => home?.setWalking(walking));
+const tongue = new Tongue();
+const seam = new Seam();
+const sound = new Sound();
+tongue.onTurn = () => sound.play('turn');
+seam.onStitch = (popped) => sound.play(popped ? 'pop' : 'sew');
+document.addEventListener('pointerdown', (e) => {
+  if (e.target instanceof Element && e.target.closest('.patch')) sound.play('rivet');
+});
+/** Whatever walks on this page. */
+let walker: { setWalking(on: boolean): void } | null = null;
+startSettings(
+  (walking) => walker?.setWalking(walking),
+  (on) => sound.set(on),
+);
 void document.fonts.load('800 40px Franklin').finally(() => html.classList.add('fonts'));
 
 const main = document.querySelector<HTMLElement>('main');
 const canvas = document.querySelector<HTMLCanvasElement>('#world');
+const able = drawable();
+if (!able) html.classList.add('flat');
 /** The words are on screen before the heavy part is even asked for. */
-const later = (fn: () => void): void => {
-  requestAnimationFrame(() => setTimeout(fn));
+const later = (fn: () => void | Promise<void>): void => {
+  requestAnimationFrame(() => setTimeout(() => void fn()));
 };
 
 if (main && page === 'order') startOrder(main);
-if (main && isCut(page))
-  startPair(main, page, { weight: () => undefined, months: () => undefined });
+
+if (main && isCut(page)) {
+  let fitting: Fitting | null = null;
+  let months = 0;
+  startPair(main, page, (m) => {
+    months = m;
+    fitting?.setMonths(m);
+  });
+  startTurn(main, (by) => fitting?.spin(by) ?? 0);
+  if (canvas && able)
+    later(async () => {
+      const { Fitting } = await import('./gl/fitting');
+      walker = fitting = new Fitting(canvas, models, page);
+      fitting.setMonths(months);
+    });
+}
+
+if (main && page === 'mill') {
+  let mill: Mill | null = null;
+  let dips = 12;
+  startMill(main, (n) => {
+    dips = n;
+    mill?.dip(n);
+  });
+  if (canvas && able)
+    later(async () => {
+      const { Mill } = await import('./gl/cloth');
+      mill = new Mill(canvas);
+      mill.dip(dips);
+    });
+}
+
+if (main && canvas && page === 'lost') startLost(main, canvas, able, () => sound.play('pop'));
 
 if (main && page === 'home') {
-  bindSize(main, () => undefined);
+  let home: Home | null = null;
+  bindSize(main, () => home?.relabel());
   const hint = document.querySelector<HTMLElement>('[data-hint]');
   let state = marks.returning ? 'back' : matchMedia('(pointer: coarse)').matches ? 'touch' : '';
   const tell = (): void => {
@@ -56,16 +106,15 @@ if (main && page === 'home') {
   };
   tell();
   onLanguage(tell);
-  if (canvas && drawable())
-    later(() => {
-      void import('./gl/home').then(({ startHome }) => {
-        home = startHome(canvas, models, {
-          marked: () => {
-            state = 'marked';
-            tell();
-          },
-          ready: () => undefined,
-        });
+  if (canvas && able)
+    later(async () => {
+      const { startHome } = await import('./gl/home');
+      walker = home = startHome(canvas, models, {
+        marked: () => {
+          state = 'marked';
+          tell();
+        },
+        sound: (what, force) => sound.play(what, force),
       });
     });
 }

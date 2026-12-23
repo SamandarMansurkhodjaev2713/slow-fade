@@ -13,7 +13,7 @@
 }
 :root {
   --indigo: #0d152b;
-  --ink: #101a33;
+  --ink: #101728;
   --soft: #3f4b68;
   --lime: #e6e9ed;
   --paper: #f3f5f7;
@@ -33,7 +33,7 @@
 html {
   background: var(--lime);
   color: var(--ink);
-  font: 400 1.0625rem/1.5 var(--face);
+  font: 500 1.125rem/1.5 var(--face);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -173,10 +173,11 @@ button {
 .patch::before {
   content: '';
   position: absolute;
-  inset: 5px;
-  border: 2px dashed var(--thread);
-  border-radius: 2px;
-  opacity: 0.9;
+  inset: 4px;
+  /* one real stitch per side of the tile, repeated a whole number of times */
+  border: 12px solid transparent;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' stroke-linecap='round'%3E%3Cg transform='rotate(0 18 18)'%3E%3Cpath d='M14.2 3.4h7.6' stroke='%23060b1c' stroke-width='3.6' opacity='.55' transform='translate(0 .9)'/%3E%3Cpath d='M14.2 3h7.6' stroke='%23b8741d' stroke-width='2.7'/%3E%3Cpath d='M14.6 2.4h6.6' stroke='%23eeb765' stroke-width='.8'/%3E%3C/g%3E%3Cg transform='rotate(90 18 18)'%3E%3Cpath d='M14.2 3.4h7.6' stroke='%23060b1c' stroke-width='3.6' opacity='.55' transform='translate(0 .9)'/%3E%3Cpath d='M14.2 3h7.6' stroke='%23b8741d' stroke-width='2.7'/%3E%3Cpath d='M14.6 2.4h6.6' stroke='%23eeb765' stroke-width='.8'/%3E%3C/g%3E%3Cg transform='rotate(180 18 18)'%3E%3Cpath d='M14.2 3.4h7.6' stroke='%23060b1c' stroke-width='3.6' opacity='.55' transform='translate(0 .9)'/%3E%3Cpath d='M14.2 3h7.6' stroke='%23b8741d' stroke-width='2.7'/%3E%3Cpath d='M14.6 2.4h6.6' stroke='%23eeb765' stroke-width='.8'/%3E%3C/g%3E%3Cg transform='rotate(270 18 18)'%3E%3Cpath d='M14.2 3.4h7.6' stroke='%23060b1c' stroke-width='3.6' opacity='.55' transform='translate(0 .9)'/%3E%3Cpath d='M14.2 3h7.6' stroke='%23b8741d' stroke-width='2.7'/%3E%3Cpath d='M14.6 2.4h6.6' stroke='%23eeb765' stroke-width='.8'/%3E%3C/g%3E%3C/svg%3E")
+    12 round;
   pointer-events: none;
 }
 .stud {
@@ -186,18 +187,26 @@ button {
   height: 1.7rem;
   margin-left: 0.35rem;
   border-radius: 50%;
+  /* a burr in the middle, a groove round it, a turned dome, and cloth pressed down under the rim */
   background:
-    radial-gradient(circle at 50% 50%, #7c3f17 0 7%, transparent 8%),
-    radial-gradient(
-      circle at 50% 50%,
-      transparent 0 25%,
-      rgb(60 24 6 / 0.55) 27% 31%,
-      transparent 34%
-    ),
-    radial-gradient(circle at 34% 28%, #ffe0bd 0, #dd955c 22%, #a65a26 58%, #6b3310 100%);
+    radial-gradient(circle at 48% 45%, #f3c39a 0 3%, #9a5529 8%, #3a1808 13%, transparent 16%),
+    radial-gradient(circle, transparent 0 34%, #3f1a09 38% 40%, #e9b48a 44%, transparent 49%),
+    conic-gradient(
+      from 205deg,
+      #6f3617,
+      #b9723f 10%,
+      #f0c39e 18%,
+      #c07a48 26%,
+      #8d4b24 44%,
+      #53270f 60%,
+      #a15d35 76%,
+      #683113 90%,
+      #6f3617
+    );
   box-shadow:
-    0 2px 3px rgb(0 0 0 / 0.55),
-    0 0 0 1px #4b220a;
+    0 0 0 1px #321405,
+    0 1px 1px 1px rgb(255 214 176 / 0.12),
+    0 1px 5px 4px rgb(5 9 24 / 0.62);
   transition: transform 0.09s linear;
 }
 .patch:active,
@@ -224,14 +233,37 @@ button {
   color: #b9c1d3;
 }
 .patch[aria-disabled='true']::before {
-  border-style: dotted;
-  border-color: #6b7794;
+  opacity: 0.45;
 }
 .patch[aria-disabled='true'] .stud {
   background: #0a1022;
   box-shadow: 0 0 0 1px #35446f inset;
 }
 
+/* on cloth, words live on a woven tape that is stitched down at both ends */
+.tape {
+  position: relative;
+  color: var(--ink);
+  padding: 0.85rem 1.7rem 0.8rem;
+  background:
+    repeating-linear-gradient(90deg, rgb(16 23 40 / 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(#f1f2f3 0 2px, #e4e7eb 2px 3px);
+  box-shadow:
+    0 1px 0 #c3c9d3 inset,
+    0 -1px 0 #c3c9d3 inset,
+    0 3px 7px rgb(4 8 20 / 0.45);
+}
+.tape::before,
+.tape::after {
+  content: '';
+  position: absolute;
+  inset: 0.3rem auto 0.3rem 0.5rem;
+  width: 3px;
+  background: repeating-linear-gradient(var(--thread) 0 0.5rem, transparent 0.5rem 0.68rem);
+}
+.tape::after {
+  inset: 0.3rem 0.5rem 0.3rem auto;
+}
 .skip {
   position: absolute;
   left: 1rem;
@@ -336,6 +368,9 @@ button {
 }
 
 @media (max-width: 860px) {
+  html {
+    font-size: 1.0625rem;
+  }
   .tools {
     gap: 0.75rem;
     padding: 0 0.9rem;

@@ -35,6 +35,16 @@
   position: sticky;
   top: 0;
   height: 100svh;
+  overflow: hidden;
+  background: #aeb9cb;
+}
+.fitting #world {
+  position: absolute;
+}
+.fitting .still,
+.fitting .still img {
+  height: 100%;
+  object-fit: cover;
 }
 .sheet {
   position: relative;
@@ -67,7 +77,7 @@
 }
 .turn {
   position: absolute;
-  inset: 5rem 0 7rem;
+  inset: 5rem 0 8.75rem;
   touch-action: pan-y;
   cursor: grab;
   display: flex;
@@ -78,6 +88,8 @@
   cursor: grabbing;
 }
 .turn span {
+  padding: 0.45rem 1.4rem;
+  font-size: 1rem;
   font-weight: 600;
 }
 .months {
@@ -86,6 +98,7 @@
   display: grid;
   gap: 0.35rem;
   max-width: 30rem;
+  padding-bottom: 0.3rem;
   font-weight: 600;
 }
 .months output {
@@ -106,7 +119,21 @@ input[type='range']::-webkit-slider-thumb {
   height: 2rem;
   border-radius: 50%;
   border: 0;
-  background: radial-gradient(circle at 34% 28%, #ffe0bd 0, #dd955c 22%, #a65a26 58%, #6b3310 100%);
+  background:
+    radial-gradient(circle at 48% 45%, #f3c39a 0 3%, #9a5529 8%, #3a1808 13%, transparent 16%),
+    radial-gradient(circle, transparent 0 34%, #3f1a09 38% 40%, #e9b48a 44%, transparent 49%),
+    conic-gradient(
+      from 205deg,
+      #6f3617,
+      #b9723f 10%,
+      #f0c39e 18%,
+      #c07a48 26%,
+      #8d4b24 44%,
+      #53270f 60%,
+      #a15d35 76%,
+      #683113 90%,
+      #6f3617
+    );
   box-shadow:
     0 2px 4px rgb(0 0 0 / 0.5),
     0 0 0 1px #4b220a;
@@ -116,7 +143,21 @@ input[type='range']::-moz-range-thumb {
   height: 2rem;
   border-radius: 50%;
   border: 0;
-  background: radial-gradient(circle at 34% 28%, #ffe0bd 0, #dd955c 22%, #a65a26 58%, #6b3310 100%);
+  background:
+    radial-gradient(circle at 48% 45%, #f3c39a 0 3%, #9a5529 8%, #3a1808 13%, transparent 16%),
+    radial-gradient(circle, transparent 0 34%, #3f1a09 38% 40%, #e9b48a 44%, transparent 49%),
+    conic-gradient(
+      from 205deg,
+      #6f3617,
+      #b9723f 10%,
+      #f0c39e 18%,
+      #c07a48 26%,
+      #8d4b24 44%,
+      #53270f 60%,
+      #a15d35 76%,
+      #683113 90%,
+      #6f3617
+    );
 }
 fieldset {
   min-width: 0;
@@ -507,6 +548,9 @@ tbody tr {
   .order form {
     grid-row: auto;
     grid-column: auto;
+  }
+  .mill {
+    padding-top: 54svh;
   }
   .mill .words {
     width: 100%;

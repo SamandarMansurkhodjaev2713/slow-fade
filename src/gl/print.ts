@@ -1,9 +1,9 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from 'three';
 import { CLOSE_SIZE } from '../state/marks';
 
-const FACE = 'Franklin, "Franklin C", sans-serif';
+export const FACE = 'Franklin, "Franklin C", sans-serif';
 
-function texture(canvas: HTMLCanvasElement): CanvasTexture {
+export function texture(canvas: HTMLCanvasElement): CanvasTexture {
   const t = new CanvasTexture(canvas);
   t.colorSpace = NoColorSpace;
   t.minFilter = LinearMipmapLinearFilter;
@@ -60,61 +60,36 @@ export class Words {
   }
 }
 
-/** Numbers stencilled on the wall: the one in the red channel is coming, the one in green is going. */
+/** Numbers stencilled on the wall. Each is painted once and kept. */
 export class Signs {
-  private readonly canvas = document.createElement('canvas');
-  readonly texture: CanvasTexture;
-  private shown = '';
-  constructor() {
-    this.canvas.width = 1000;
-    this.canvas.height = 384;
-    this.texture = texture(this.canvas);
-  }
-  paint(coming: string, going: string): void {
-    const key = `${coming}|${going}`;
-    const g = this.canvas.getContext('2d');
-    if (!g || key === this.shown) return;
-    this.shown = key;
-    const { width, height } = this.canvas;
-    g.globalCompositeOperation = 'source-over';
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, width, height);
-    g.globalCompositeOperation = 'lighter';
-    g.textAlign = 'center';
-    g.textBaseline = 'alphabetic';
-    g.font = `800 470px ${FACE}`;
-    for (const [text, colour] of [
-      [coming, '#f00'],
-      [going, '#0f0'],
-    ] as const) {
-      g.fillStyle = colour;
-      g.fillText(text, width / 2, height * 0.93);
+  private readonly plates = new Map<number, CanvasTexture>();
+  get(months: number): CanvasTexture {
+    const made = this.plates.get(months);
+    if (made) return made;
+    const canvas = document.createElement('canvas');
+    const [width, height] = ([canvas.width, canvas.height] = [664, 256]);
+    const g = canvas.getContext('2d');
+    if (g) {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, width, height);
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.font = `800 313px ${FACE}`;
+      g.fillText(String(months), width / 2, height * 0.93);
+      // stencil bridges: without them the middle of a nought would fall out of the plate
+      g.fillStyle = '#000';
+      g.fillRect(0, height * 0.47, width, 9);
     }
-    // stencil bridges: without them the middle of a nought would fall out of the plate
-    g.globalCompositeOperation = 'source-over';
-    g.fillStyle = '#000';
-    g.fillRect(0, height * 0.47, width, 13);
-    this.texture.needsUpdate = true;
+    const t = texture(canvas);
+    this.plates.set(months, t);
+    return t;
   }
-}
-
-/** The burn mark on the leather patch. */
-export function brand(): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [512, 336];
-  const g = canvas.getContext('2d');
-  if (g) {
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 512, 336);
-    g.fillStyle = g.strokeStyle = '#fff';
-    g.textAlign = 'center';
-    g.font = `800 112px ${FACE}`;
-    g.fillText('SLOW', 256, 142);
-    g.fillText('FADE', 256, 244);
-    g.lineWidth = 5;
-    g.beginPath();
-    for (let x = 60; x <= 452; x += 4) g.lineTo(x, 288 - Math.sin(((x - 60) / 392) * Math.PI) * 16);
-    g.stroke();
+  /** Lets go of all but these. */
+  keep(...months: number[]): void {
+    for (const [m, t] of this.plates)
+      if (!months.includes(m)) {
+        t.dispose();
+        this.plates.delete(m);
+      }
   }
-  return texture(canvas);
 }

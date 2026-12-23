@@ -54,6 +54,8 @@ export class Tongue {
   private readonly mine = pieces(document);
   private readonly twins = new Map<Lang, Promise<Document>>();
   private turning = false;
+  /** The label starts to turn over. */
+  onTurn: () => void = () => undefined;
 
   constructor() {
     document.addEventListener('click', (e) => {
@@ -99,6 +101,7 @@ export class Tongue {
       const twin = await this.fetch(lang, href);
       const theirs = pieces(twin);
       if (theirs.length !== this.mine.length) throw new Error('the two pages do not match');
+      this.onTurn();
       await this.flip(theirs, () => {
         const html = document.documentElement;
         html.lang = lang;

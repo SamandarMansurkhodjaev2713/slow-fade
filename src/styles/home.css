@@ -34,14 +34,13 @@
   align-items: end;
   gap: 2rem;
 }
-.under p {
-  text-shadow:
-    0 0 18px var(--indigo),
-    0 0 6px var(--indigo);
+.under .lead {
+  font-size: clamp(1.25rem, 1.75vw, 1.6rem);
+  font-weight: 700;
 }
 .hint {
+  font-size: clamp(1.25rem, 1.45vw, 1.35rem);
   font-weight: 600;
-  text-align: right;
 }
 .rub {
   position: absolute;
@@ -53,14 +52,15 @@
   position: relative;
   min-height: 190svh;
   display: flex;
-  align-items: center;
-  padding: 0 var(--edge);
+  align-items: flex-start;
+  /* the words are hung early, so they are already still when the camera arrives */
+  padding: 50svh var(--edge) 0;
 }
 .words {
   position: sticky;
   top: 50svh;
   transform: translateY(-50%);
-  width: min(34rem, 40vw);
+  width: min(32rem, 38vw);
   display: grid;
   gap: 1.1rem;
   justify-items: start;
@@ -73,7 +73,20 @@
   overflow: hidden;
 }
 .words > p {
-  max-width: 27rem;
+  font-weight: 600;
+  max-width: 30rem;
+  font-size: clamp(1.2rem, 1.5vw, 1.4rem);
+  line-height: 1.42;
+}
+/* on the right the wall runs away from you, and the clear part of it is higher up */
+.s1 .words,
+.s3 .words,
+.taper .words {
+  top: 38svh;
+}
+.why .words,
+.inside .words {
+  padding: 2rem 2.6rem 1.9rem;
 }
 .price {
   font-weight: 700;
@@ -82,6 +95,7 @@
 .s3,
 .taper {
   justify-content: flex-end;
+  padding-right: max(var(--edge), 6vw);
 }
 .live .stop .still {
   display: none;
@@ -95,9 +109,6 @@
     display: grid;
     gap: 0.75rem;
   }
-  .hint {
-    text-align: left;
-  }
   .stop,
   .s1,
   .s3,
@@ -105,15 +116,89 @@
     align-items: flex-end;
     justify-content: flex-start;
     min-height: 170svh;
+    padding: 0 0.9rem 26svh;
   }
   .words {
     width: 100%;
     max-width: 34rem;
   }
-  .words {
+  .stop .words {
     top: auto;
-    bottom: max(1.5rem, env(safe-area-inset-bottom));
+    bottom: max(0.9rem, env(safe-area-inset-bottom));
     transform: none;
-    gap: 0.8rem;
+    gap: 0.7rem;
+    padding: 1.15rem 1.6rem 1.2rem;
+  }
+  .stop .words > p {
+    font-size: 1.125rem;
+  }
+}
+
+/* on a phone the words always have their own tape: under a thumb there is no quiet wall */
+@media (max-width: 860px), (max-aspect-ratio: 9/10) {
+  .walk .words,
+  .cuts .words {
+    background:
+      repeating-linear-gradient(90deg, rgb(16 23 40 / 0.05) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(#f1f2f3 0 2px, #e4e7eb 2px 3px);
+    box-shadow:
+      0 1px 0 #c3c9d3 inset,
+      0 -1px 0 #c3c9d3 inset,
+      0 3px 7px rgb(4 8 20 / 0.45);
+  }
+  .walk .words::before,
+  .walk .words::after,
+  .cuts .words::before,
+  .cuts .words::after {
+    content: '';
+    position: absolute;
+    inset: 0.3rem auto 0.3rem 0.5rem;
+    width: 3px;
+    background: repeating-linear-gradient(var(--thread) 0 0.5rem, transparent 0.5rem 0.68rem);
+  }
+  .walk .words::after,
+  .cuts .words::after {
+    inset: 0.3rem 0.5rem 0.3rem auto;
+  }
+}
+
+/* no graphics card, or no scripts: the same walk as printed pictures */
+:is(html:not(.js), .flat) {
+  & .hero {
+    min-height: 100svh;
+    background: #0d152b url('/stills/cloth.webp') 50% / cover;
+  }
+  & .stop {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 2rem clamp(1.5rem, 5vw, 5rem);
+    align-items: center;
+    padding: clamp(2rem, 6vw, 5rem) var(--edge);
+  }
+  & .words {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    transform: none;
+    width: auto;
+  }
+  & :is(.s1, .s3, .taper) .words {
+    order: 2;
+  }
+  & .stop .still img {
+    height: auto;
+  }
+  & .fitting .turn,
+  & .fitting .months {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  :is(html:not(.js), .flat) .stop {
+    grid-template-columns: 1fr;
+  }
+  :is(html:not(.js), .flat) .stop .words {
+    order: 2;
   }
 }

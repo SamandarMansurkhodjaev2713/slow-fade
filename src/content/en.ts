@@ -40,7 +40,7 @@ export const en = {
   walk: {
     title: 'Two years on foot',
     unit: (n: number): string => (n === 1 ? 'month' : 'months'),
-    alt: 'A pair of jeans walks along a white wall with nobody inside. As you scroll, two years of wear appear on it.',
+    alt: 'A walk along a white wall, seen up close: a seam, a knee, a pocket, a turned-up hem, a thigh. As you scroll, two years of wear appear on the denim.',
     stops: [
       {
         months: 0,
@@ -80,9 +80,9 @@ export const en = {
     from: (p: number): string => `from €${p}`,
     look: { straight: 'Try Straight', taper: 'Try Taper', wide: 'Try Wide' },
     alts: {
-      straight: 'Straight jeans walking towards you',
-      taper: 'Tapered jeans walking past, seen from the side',
-      wide: 'Wide jeans walking away, seen from behind',
+      straight: 'The shadow of straight jeans walks along a white wall',
+      taper: 'The shadow of tapered jeans walks along a white wall',
+      wide: 'The shadow of wide jeans walks along a white wall',
     },
   },
   why: {

@@ -7,6 +7,22 @@ uniform sampler2D uNoise;
 uniform vec3 uSun, uSunColor, uSky, uBounce;
 uniform float uSeason, uStroll, uTime, uShade;
 
+// where words stand on the wall (pixels: left, bottom, right, top): fresh lime, no shade, no signs
+uniform vec4 uCalm[2];
+float calm(vec4 brush) {
+  float m = 0.;
+  for (int i = 0; i < 2; i++) {
+    vec4 r = uCalm[i];
+    if (r.z < r.x) continue;
+    vec2 d = max(r.xy - gl_FragCoord.xy, gl_FragCoord.xy - r.zw);
+    float wide = min(r.w - r.y, r.z - r.x) * .42 + 1.;
+    // it was put on with a brush: the edge is torn along the strokes
+    float far = length(max(d, 0.)) / wide + (brush.r - .5) * .9 + (brush.b - .5) * .4;
+    m = max(m, 1. - smoothstep(.30, .95, far - .1 * step(d.x, 0.) * step(d.y, 0.)));
+  }
+  return m;
+}
+
 vec4 grain(vec2 p) { return texture(uNoise, p); }
 float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 
@@ -39,15 +55,17 @@ vec2 weave(vec2 p, float woven) {
   vec2 c = floor(p), f = fract(p);
   float thick = .84 + .5 * (grain(vec2(c.x * .137, p.y * .0043)).b - .5);
   float k = mod(c.x - c.y, 4.);
-  bool warp = woven > .5 ? k < .5 : k > .5;
+  // letters are satin: the white thread floats over seven and dives under one
+  float satin = mod(c.x + 3. * c.y, 8.);
+  bool warp = woven > .5 ? satin < .5 : k > .5;
   float u = (f.x - .5) / thick * 2., v = (f.y - .5) * 2., a;
   if (warp) {
     float run = woven > .5 ? .5 : (3. - k + f.y) / 3.;
     a = sqrt(max(0., 1. - u * u)) * (.60 + .40 * sin(3.14159 * clamp(run, 0., 1.)));
   } else {
-    float run = woven > .5 ? (k - 1. + f.x) / 3. : f.x;
+    float run = woven > .5 ? (satin - 1. + f.x) / 7. : f.x;
     float e = sin(3.14159 * clamp(run, 0., 1.));
-    a = sqrt(max(0., 1. - v * v * 1.1)) * (woven > .5 ? .74 + .30 * e : .30 + .24 * e);
+    a = sqrt(max(0., 1. - v * v * 1.1)) * (woven > .5 ? .86 + .18 * e : .30 + .24 * e);
   }
   // cotton is hairy: fibres lie along the thread and catch light one by one
   vec4 fibre = grain(warp ? vec2(p.x * .17 + p.y * .021, p.y * .034) : vec2(p.x * .034, p.y * .17 + p.x * .021));
@@ -84,7 +102,9 @@ Cloth denim(vec2 q, float wear, float woven) {
   vec3 skin = indigo(w + diag * .05 * smoothstep(0., .3, wear));
   const vec3 weft = vec3(.56, .58, .60);
   vec3 stained = mix(vec3(.10, .14, .22), weft, smoothstep(.05, .7, wear) * .75 + .08);
-  o.color = mix(skin * (.80 + .16 * diag) + stained * .035, weft * .62, woven);
+  // the wrong side: white floats in slanted ribs with blue specks between them
+  vec3 wrong = mix(weft * .66, mix(weft, indigo(.42), .62) * .55, (1. - diag) * mid) * (.90 + .25 * streak);
+  o.color = mix(skin * (.80 + .16 * diag) + stained * .035, wrong, woven);
   o.tilt = vec2(0);
   o.fuzz = .5;
   if (near > 0.) {
@@ -94,8 +114,8 @@ Cloth denim(vec2 q, float wear, float woven) {
     // rubbing takes the crowns first; the valleys keep their blue for years
     float local = w * (.30 + .95 * smoothstep(.15, .95, h.x)) + (h.x - .62) * .16 * smoothstep(0., .12, wear);
     float shade = .16 + .84 * smoothstep(-.05, .82, h.x);
-    vec3 blue = indigo(local) * shade * 1.25;
-    vec3 white = mix(mix(vec3(.15, .19, .28), weft, .25 + .6 * smoothstep(0., .6, wear)), vec3(.80, .81, .80), woven) * shade;
+    vec3 blue = indigo(local) * shade * 1.25 * (1. + woven * 3.);
+    vec3 white = mix(mix(vec3(.10, .13, .20), weft, .16 + .69 * smoothstep(0., .6, wear)), vec3(.86, .87, .86), woven) * shade;
     vec3 c = mix(white, blue, h.y);
     o.color = mix(o.color, c, near);
     o.tilt = (vec2(h.x - hx, h.x - hy) / e) * .85 * near;

@@ -13,12 +13,7 @@ import { add, address } from '../state/order';
 import { bindSize, getSize, setSize } from '../state/size';
 import { isMail, say } from './field';
 
-export interface PairEvents {
-  readonly weight: (w: Weight) => void;
-  readonly months: (m: number) => void;
-}
-
-export function startPair(root: HTMLElement, cut: Cut, events: PairEvents): void {
+export function startPair(root: HTMLElement, cut: Cut, worn: (months: number) => void): void {
   const find = <T extends HTMLElement>(q: string): T | null => root.querySelector<T>(q);
   const form = find<HTMLFormElement>('.choose');
   const button = find<HTMLButtonElement>('[data-add]');
@@ -63,12 +58,11 @@ export function startPair(root: HTMLElement, cut: Cut, events: PairEvents): void
     i.addEventListener('change', () => {
       weight = Number(i.value) as Weight;
       after.textContent = '';
-      events.weight(weight);
       show();
     });
   }
   find<HTMLInputElement>('[data-worn]')?.addEventListener('input', (e) => {
-    events.months(Number((e.target as HTMLInputElement).value));
+    worn(Number((e.target as HTMLInputElement).value));
     show();
   });
 
