@@ -14,11 +14,15 @@ an end uses one curve, `cubic-bezier(.2, .7, .1, 1)`.
 | Language: labels turn over            | 0.26 s each way, top to bottom | the back of the weave is in the other language         |
 | Rivet pressed                         | 0.13 s                         | copper is hit once and stays                           |
 | Camera between places                 | follows the scroll             | lag of about a tenth of a second                       |
+| Pair in the air                       | slow, 2.6 mm at most           | a street is never quite still; waist and hem are       |
+| Pair after the mouse                  | up to 9 degrees either way     | shows that it has a side and a back                    |
+| Rivet under a hand                    | 0.24 s, a turn of 42 degrees   | copper is screwed home, the thread is pulled tight     |
+| Second row under a link               | 0.42 s, left to right          | it is sewn while you watch                             |
 
 **Any key, touch or wheel ends the first weaving at once.**
 
-**Reduced motion.** The cloth is woven from the start, the shadow stands, places change without
+**Reduced motion.** The cloth is woven from the start, nothing sways, places change without
 travel, the menu opens and the language changes at once.
 
-**Sound** is off until it is switched on in the menu. The loom, a step, a stitch giving way, a rivet:
+**Sound** is off until it is switched on in the menu. The loom, a stitch giving way, a rivet:
 noise and a few sine waves shaped in the browser, no recordings.

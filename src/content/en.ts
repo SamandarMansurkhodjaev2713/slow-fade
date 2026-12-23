@@ -65,7 +65,7 @@ export const en = {
       {
         months: 24,
         title: 'Nobody else has this pair',
-        text: 'The lines across the hips are how you sit. The rest is where you went.',
+        text: 'The creases remember how you sit. The rest remembers where you went.',
       },
     ],
   },

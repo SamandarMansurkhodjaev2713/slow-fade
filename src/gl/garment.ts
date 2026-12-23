@@ -177,7 +177,7 @@ export class Garment {
     p.setIndex(new BufferAttribute(parts.index, 1));
 
     // one stitch: a short round thread that comes up out of the cloth and goes back into it
-    const [rings, sides] = fine ? [5, 6] : [4, 4];
+    const [rings, sides] = fine ? [5, 6] : [3, 5];
     const at: number[] = [];
     const index: number[] = [];
     for (let i = 0; i < rings; i++)

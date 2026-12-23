@@ -5,12 +5,12 @@ was sent back and what came of it.
 
 ## Round 1: first street, first pair
 
-| Seen                                                                                     | Done                                                                                                        |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| The pair looks like a toy: tubes without a body, bright blue, white streaks down the leg | Taken out of the picture. Cut from patterns again as separate work; until it is ready only its shadow walks |
-| A line of text ran past the right edge; captions landed on leaf shade and on the numbers | Words get their own column, and the wall keeps a clean patch behind them                                    |
-| The name of the shop stayed on the knee for the whole walk                               | It fades back to plain twill as the cloth rolls up                                                          |
-| A black rectangle at the far end of the street                                           | The street is longer, and both ends are closed                                                              |
+| Seen                                                                                     | Done                                                                                |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The pair looks like a toy: tubes without a body, bright blue, white streaks down the leg | Taken out of the picture. Cut from patterns again as separate work; back in round 4 |
+| A line of text ran past the right edge; captions landed on leaf shade and on the numbers | Words get their own column, and the wall keeps a clean patch behind them            |
+| The name of the shop stayed on the knee for the whole walk                               | It fades back to plain twill as the cloth rolls up                                  |
+| A black rectangle at the far end of the street                                           | The street is longer, and both ends are closed                                      |
 
 ## Round 2: can it be read
 
@@ -34,3 +34,25 @@ was sent back and what came of it.
 | Twill was too smooth and too blue from a step away   | Dark ribs with grey dust between them, uneven threads, a greyer dye                                                                                       |
 | Seven fat fibres stood for a thread                  | Nine hundred thin ones, five hundred on a phone                                                                                                           |
 | Darning in fat red bars                              | Doubled thread, six lengthwise passes, then over and under                                                                                                |
+
+## Round 4: the pair itself
+
+| Seen                                                              | Done                                                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Close-ups showed one smooth tube of a leg; folds bent like rubber | A real pair: flat pattern, simulated cloth, pockets, fly, belt loops, rivets, leather patch and four thousand stitches    |
+| It hung five centimetres above the slabs                          | The lowest folded edge is measured when the file is opened, and the slabs meet it                                         |
+| Raw cloth was a flat navy cut-out                                 | Greyer dye, less crushing of the darks, sun across the folds, dents too small for the mesh                                |
+| Fades looked sprayed on                                           | A ridge whitens only at its top; where that runs out, twill and single threads break the edge                             |
+| Two of the three cuts were an empty wall with a scrap of shadow   | The whole pair stands there each time, and the legs change width while you scroll                                         |
+| The last screen was grey cloth with a small lonely label          | You look into the waistband of the same pair; the satin label is as tall as the hand and carries size, lot and your marks |
+| The thread was half off the screen and nearly black               | In the middle of its half, at full light                                                                                  |
+
+## Round 5: hands and edges
+
+| Seen                                                         | Done                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Everything stood dead still between two scrolls              | Air moves the legs by a few millimetres, and the pair turns a little after the mouse |
+| Waist sizes took two rows and slid under the header          | One row, and the whole ticket fits under the header                                  |
+| Text on the inner pages was cut by the floating header       | It leaves under a strip of the same paper                                            |
+| Folded sections looked like plain headings                   | A buttonhole in front of them that opens                                             |
+| A button answered the hand only with a slightly bigger rivet | The rivet is turned home, the thread is pulled tight, light runs out from the copper |

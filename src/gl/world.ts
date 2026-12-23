@@ -153,6 +153,7 @@ export class World {
     uSigns: { value: null as Texture | null },
     uSigns2: { value: null as Texture | null },
     uSignMix: { value: 0 },
+    uFresh: { value: new Vector2() },
     uCalm: { value: [new Vector4(), new Vector4()] },
     uWoven: { value: 1 },
     uPaint: { value: new Color().setHex(0xb3140f, NoColorSpace) },

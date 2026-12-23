@@ -32,10 +32,12 @@ export class Director {
     );
   }
 
-  frame(from: Shot, to: Shot, t: number, room: number): void {
+  frame(from: Shot, to: Shot, t: number, room: number, lean = 0): void {
     const { a, b } = this;
     const k = smooth(t);
-    this.pair.uniforms.uYaw.value = mix(from.yaw, to.yaw, k) * RAD;
+    // whole, it turns by a hand's breadth; close to the lens, by a finger's
+    const free = mix(Math.min(9, from.far * 4), Math.min(9, to.far * 4), k);
+    this.pair.uniforms.uYaw.value = (mix(from.yaw, to.yaw, k) + lean * free) * RAD;
     this.held(from.hold, a);
     this.held(to.hold, b);
     a.lerp(b, k);

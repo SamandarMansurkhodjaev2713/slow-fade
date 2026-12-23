@@ -9,6 +9,7 @@ uniform float uSeason, uStroll, uTime, uShade;
 
 // where words stand on the wall (pixels: left, bottom, right, top): fresh lime, no shade, no signs
 uniform vec4 uCalm[2];
+uniform vec2 uFresh; // how much of each patch has been painted
 float calm(vec4 brush) {
   float m = 0.;
   for (int i = 0; i < 2; i++) {
@@ -17,7 +18,7 @@ float calm(vec4 brush) {
     vec2 d = max(r.xy - gl_FragCoord.xy, gl_FragCoord.xy - r.zw);
     float wide = min(r.w - r.y, r.z - r.x) * .42 + 1.;
     // it was put on with a brush: the edge is torn along the strokes
-    float far = length(max(d, 0.)) / wide + (brush.r - .5) * .9 + (brush.b - .5) * .4;
+    float far = length(max(d, 0.)) / wide + (brush.r - .5) * .9 + (brush.b - .5) * .4 + (1. - uFresh[i]) * 1.5;
     m = max(m, 1. - smoothstep(.30, .95, far - .1 * step(d.x, 0.) * step(d.y, 0.)));
   }
   return m;
@@ -106,7 +107,7 @@ Cloth reverse(vec2 q) {
   float rib = (smoothstep(0., .25, k) - smoothstep(.75, 1., k)) * mid;
   float slub = grain(vec2(q.x * 9., q.y * 170.)).g - .5, soil = grain(q * 6.).b;
   Cloth o;
-  o.color = mix(vec3(.20, .245, .33), vec3(.50, .525, .555), .25 + .75 * rib) * (.92 + .5 * slub) * (.86 + .26 * soil);
+  o.color = mix(vec3(.060, .083, .130), vec3(.265, .285, .305), mix(.72, .12 + .95 * rib, mid)) * (.92 + .5 * slub) * (.86 + .26 * soil);
   o.tilt = vec2(0); o.fuzz = .9;
   if (near > 0.) {
     const float e = .16;
@@ -119,7 +120,7 @@ Cloth reverse(vec2 q) {
     float a = blue ? sqrt(max(0., 1. - u * u)) * .50 : sqrt(max(0., 1. - v * v)) * (.58 + .42 * sin(3.14159 * (n - 1. + f.x) / 3.));
     vec4 fibre = grain(blue ? vec2(t.x * .17, t.y * .034) : vec2(t.x * .034, t.y * .17));
     a += (fibre.r - .5) * .26;
-    vec3 thread = blue ? indigo(.16 + .3 * fibre.g) * 1.3 : vec3(.60, .62, .635) * (.86 + .28 * fibre.a);
+    vec3 thread = blue ? indigo(.16 + .3 * fibre.g) * 1.3 : vec3(.40, .415, .425) * (.86 + .28 * fibre.a);
     o.color = mix(o.color, thread * (.20 + .80 * smoothstep(-.05, .85, a)), near);
     o.tilt = (blue ? vec2(u * .5, 0.) : vec2(0., -v * .62)) * near;
   }
@@ -130,8 +131,8 @@ Cloth reverse(vec2 q) {
 Cloth denim(vec2 q, float wear, float woven) {
   vec2 p = q / PITCH;
   float px = max(length(dFdx(p)), length(dFdy(p)));
-  float near = 1. - smoothstep(.28, .62, px);
-  float mid = 1. - smoothstep(1.1, 2.4, px);
+  float near = 1. - smoothstep(.22, .46, px);
+  float mid = 1. - smoothstep(.75, 1.7, px);
   Cloth o;
   // uneven yarn: short soft slubs, never long enough to read as stripes
   float streak = (grain(vec2(q.x * 41., q.y * 9.)).r - .5) * .5 + (grain(vec2(q.x * 170., q.y * 21.)).g - .5) * .5 * (1. - smoothstep(1.4, 5., px));
@@ -139,15 +140,16 @@ Cloth denim(vec2 q, float wear, float woven) {
   float w = wear + streak * (.03 + .16 * wear) + cloud * .10 * wear;
   float diag = 0.;
   if (mid > 0.) {
-    float k = fract((p.x - p.y) / 4.);
-    diag = (smoothstep(0., .22, k) - smoothstep(.78, 1., k)) * mid * (1. - near);
+    // one soft wave to a rib: an edge any harder than that would shimmer
+    diag = (.5 + .5 * cos((p.x - p.y) * 1.5708 - 3.1416)) * mid * (1. - near);
   }
-  vec3 skin = indigo(w + diag * .05 * smoothstep(0., .3, wear));
+  // rubbing takes the ribs, and the furrows between them stay blue
+  vec3 skin = indigo(w * mix(1., .52 + .80 * diag, mid));
   const vec3 weft = vec3(.56, .58, .60);
   vec3 stained = mix(vec3(.10, .14, .22), weft, smoothstep(.05, .7, wear) * .75 + .08);
   vec3 wrong = weft * .82;
   // from an arm's length twill is dark ribs with grey dust between them, and no two threads are as thick
-  float rib = mix(.86, .60 + .42 * diag, mid);
+  float rib = mix(.86, .56 + .56 * diag, mid);
   o.color = mix(skin * rib * (1. + streak * .55 + cloud * .25) + stained * (.028 + .085 * (1. - diag) * mid), wrong, woven);
   o.tilt = vec2(0);
   o.fuzz = .5;

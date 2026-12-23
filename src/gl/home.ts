@@ -59,6 +59,9 @@ export class Home implements Scenery {
   private readonly feet = [new Vector3(), new Vector3()] as const;
   /** The pair fades in for whoever scrolled before it had arrived. */
   private known = 0;
+  /** Where the mouse is across the screen, -1 to 1: the pair turns a little after it. */
+  private lean = 0;
+  private leaned = 0;
   private readonly held = new Vector3();
   private readonly aim = new Vector3();
   private baked = false;
@@ -182,6 +185,10 @@ export class Home implements Scenery {
     addEventListener(
       'pointermove',
       (e) => {
+        if (e.pointerType === 'mouse') {
+          this.lean = (e.clientX / innerWidth) * 2 - 1;
+          if (this.place > 0.02) this.stage.loop.wake();
+        }
         if (this.place > 0.02 || this.loom >= 0) return void (last = null);
         if (e.target instanceof Element && e.target.closest('header, dialog, a, button')) return;
         const at = {
@@ -239,6 +246,8 @@ export class Home implements Scenery {
     if (alive) u.uTime.value += dt;
     this.step(alive && !flat, dt);
 
+    this.leaned = calm || flat ? 0 : follow(this.leaned, this.lean, 3, dt);
+
     const covered = this.cover(t - why, dt);
     let airy = false;
     if (!covered) {
@@ -255,7 +264,7 @@ export class Home implements Scenery {
       u.uRoll.value = rolled;
       if (!flat) this.dress(t, 1 - rolled);
       if (t < 1) this.pullBack(first);
-      else this.director.frame(this.shots[from], this.shots[to], k, this.room);
+      else this.director.frame(this.shots[from], this.shots[to], k, this.room, this.leaned);
       if (flat) u.uHasShadow.value = 0;
       else {
         this.stand();
@@ -281,6 +290,7 @@ export class Home implements Scenery {
       this.place !== target ||
       this.rush > 0.01 ||
       (this.known > 0 && this.known < 1) ||
+      Math.abs(this.leaned - (calm || flat ? 0 : this.lean)) > 0.004 ||
       (alive && (airy || bench || this.pace > 0.002))
     );
   }
@@ -335,16 +345,14 @@ export class Home implements Scenery {
     box: { left: number; top: number; right: number; bottom: number },
   ): void => {
     const { world, height, ratio } = this.stage;
-    // far from its place the patch shrinks to nothing instead of blinking out
-    const [mx, my] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
-    const [hx, hy] = [(mx - box.left) * share, (my - box.top) * share];
-    if (share > 0.02)
-      world.uniforms.uCalm.value[slot]?.set(
-        (mx - hx) * ratio,
-        (height - my - hy) * ratio,
-        (mx + hx) * ratio,
-        (height - my + hy) * ratio,
-      );
+    // away from its words the patch wears off along the strokes of the brush
+    world.uniforms.uFresh.value.setComponent(slot, share);
+    world.uniforms.uCalm.value[slot]?.set(
+      box.left * ratio,
+      (height - box.bottom) * ratio,
+      box.right * ratio,
+      (height - box.top) * ratio,
+    );
   };
 
   /** The two lines under the title leave before the title can run into them. */
@@ -364,7 +372,7 @@ export class Home implements Scenery {
     const swing = smooth(span(first, 0.22, 1));
     const far = to.far * this.room;
     const r = Math.exp(mix(Math.log(near), Math.log(far), smooth(first)));
-    pair.uniforms.uYaw.value = (to.yaw * swing * Math.PI) / 180;
+    pair.uniforms.uYaw.value = ((to.yaw + this.leaned * 9) * swing * Math.PI) / 180;
     const hold = pair.place(this.held.copy(this.centre));
     hold.lerp(director.held(to.hold, this.aim), swing);
     director.stand(hold, to.angle * swing, to.rise * swing, r);
@@ -425,7 +433,7 @@ export class Home implements Scenery {
       u.uSun.value.lerp(this.aim.set(0.82, 0.34, 0.4), hero).normalize();
     }
     // close to the cloth the lens is opened up: raw indigo gives back almost nothing
-    const open = mix(1.28, 2.25, hero);
+    const open = mix(1.28, 2.0, hero);
     u.uSunColor.value.set(
       mix(1.24, 1.34, season) * open,
       1.2 * open,

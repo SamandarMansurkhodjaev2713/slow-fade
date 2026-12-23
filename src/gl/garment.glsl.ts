@@ -4,9 +4,17 @@ uniform sampler2D uPoints;
 uniform int uRows;
 uniform float uYaw;
 uniform vec3 uStand;
+uniform float uTime, uRoll;
 const int ACROSS = 128;
 vec4 cell(uint i, int row) { int k = int(i); return texelFetch(uPoints, ivec2(k % ACROSS, k / ACROSS + row), 0); }
 vec3 turn(vec3 v) { float c = cos(uYaw), s = sin(uYaw); return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
+// a street is never quite still: the legs give a few millimetres to the air, the waist and the hem do not
+vec3 street(vec3 p) {
+  float k = smoothstep(.03, .30, p.y) * smoothstep(.92, .60, p.y) * uRoll * .0026, t = uTime * 1.25 + step(0., p.x) * .9;
+  p.x += (sin(t + p.y * 4.) * .6 + sin(t * 1.7 + p.y * 9.) * .4) * k;
+  p.z += cos(t * .8 + p.y * 5.) * k;
+  return turn(p) + uStand;
+}
 void send(vec3 p) { gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }
 // three points of cloth make a small floor with a direction: what is sewn to them keeps its place on it
 struct Floor { vec3 o, t, b, n; float open; };
@@ -30,7 +38,7 @@ out float vOpen;
 flat out int vPiece;
 void main() {
   vec4 p = cell(point, 0);
-  vPos = turn(p.xyz) + uStand;
+  vPos = street(p.xyz);
   vNormal = turn(cell(point, uRows).xyz);
   vOpen = p.w; vFade = fade.xyz; vFlat = flat2; vPiece = int(piece);
   send(vPos);
@@ -50,7 +58,7 @@ flat out int vKind;
 void main() {
   Floor f = floor_(on.xyz, share);
   mat3 m = mat3(f.t, f.b, f.n);
-  vPos = turn(f.o + m * (off.xyz * 1e-5)) + uStand;
+  vPos = street(f.o + m * (off.xyz * 1e-5));
   vNormal = turn(m * normal.xyz);
   vOpen = f.open; vFade = fade.xyz; vFlat = flat2; vEdge = edge; vKind = int(kind);
   send(vPos);
@@ -63,7 +71,7 @@ in uvec4 on, look;
 in vec4 share, off, along, up;
 out vec3 vPos, vNormal;
 out vec2 vThread;
-out float vOpen, vTone;
+out float vOpen, vTone, vDeep;
 flat out int vKind;
 void main() {
   Floor f = floor_(on.xyz, share.xy);
@@ -73,8 +81,12 @@ void main() {
   float r = len < .0027 ? .00036 : .00052;
   float arch = pow(sin(3.14159 * clamp(x, .001, .999)), .6), thick = r * (.5 + .5 * arch);
   vec3 ring = s * cos(a) * 1.12 + u * sin(a);
+  // the thread bites into the cloth: its lower half is spread into the shade that lies along both sides
+  float bite = step(sin(a), -.3);
+  vDeep = 1. - bite;
+  ring += bite * (s * sign(cos(a)) * 1.35 + u * .72);
   vec3 p = f.o + m * (off.xyz * 1e-5) + t * (x - .5) * len + u * (arch - .82) * r * 1.5 + ring * thick;
-  vPos = turn(p) + uStand;
+  vPos = street(p);
   vNormal = turn(ring);
   vThread = vec2(x, position.y);
   vOpen = f.open; vTone = float(look.y) / 127.; vKind = int(look.z);
@@ -103,14 +115,16 @@ float worn(vec2 q, vec3 fade, float edge, float years) {
   // dye goes in flecks along the twill line, broken by single threads
   vec2 d = vec2(q.x * .555 + q.y * .832, q.x * .832 - q.y * .555);
   vec4 cloud = grain(q * 3.25), wide = grain(q * vec2(1.8, 1.1)), ends = grain(vec2(q.x * 96., q.y * 11.)), fleck = grain(vec2(d.x * 22., d.y * 88.));
-  float fine = (ends.r - .5) * .55 + (fleck.g - .5) * 1.05, drift = (cloud.b - .5) * .42 + (wide.a - .5) * .62;
+  float fine = (ends.r - .5) * .42 + (fleck.g - .5) * .50, drift = (cloud.b - .5) * .34 + (wide.a - .5) * .46;
   // a ridge whitens only at its very top; where the edge runs out the twill breaks it into flecks
-  float top = clamp((fold + fine * .42 - .06) / .78, 0., 1.), low = min(fold, 0.);
-  float w = (.16 + rub * .40) * (1. + drift + fine * .75) + top * top * (3. - 2. * top) * .23 + low * .07 + edge * (.75 + .5 * cloud.r) * .32;
+  float top = clamp((fold + fine * .5 - .05) / .80, 0., 1.), low = min(fold, 0.);
+  float w = (.14 + rub * .50) * (1. + drift + fine * .75) * (1. + .34 * low) + top * top * (3. - 2. * top) * (.16 + .14 * rub) + edge * (.75 + .5 * cloud.r) * .36;
   return max(0., w * years) + .014;
 }
 // what a body and a wash press into the cloth: soft dents that no mesh is fine enough for
-vec2 dents(vec2 q) { return (grain(q * 11.).rg - .5) * .16 + (grain(q * 29. + .3).ba - .5) * .10; }
+vec2 dents(vec2 q) { return (grain(q * 6.).rg - .5) * .07 + (grain(q * 23. + .3).ba - .5) * .025; }
+// a lens opens for dark cloth: raw indigo is blue in the shade too, not a hole in the picture
+vec3 lift(vec3 c, float on) { return c * (1. + 1.35 * on * exp(-luma(c) * 24.)); }
 `;
 
 export const CLOTH_FRAG = /* glsl */ `
@@ -131,7 +145,7 @@ void main() {
     // inside: the pale side of the same twill, and less light the deeper you look
     Cloth c = reverse(q);
     float deep = max(0., 1.0 - vPos.y);
-    vec3 col = cotton(vPos, -N, V, mix(c.color, indigo(.4), .22), .5, .75) * (.22 + .78 * exp(-deep * 9.));
+    vec3 col = cotton(vPos, -N, V, mix(c.color, indigo(.4), .22), .5, .75) * 1.7 * (.22 + .78 * exp(-deep * 9.));
     outColor = vec4(develop(col * uDim), 1.);
     return;
   }
@@ -173,9 +187,9 @@ void main() {
   c.color = mix(c.color, indigo(0.) * .55, halo * .86);
   c.tilt *= 1. - halo * .6;
   c.tilt += dents(q) * uRoll;
-  N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll);
+  N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll * .8);
   float open = mix(1., vOpen, uRoll);
-  outColor = vec4(develop(cotton(vPos, N, V, c.color, c.fuzz, sqrt(open)) * (.35 + .65 * open) * uDim), 1.);
+  outColor = vec4(develop(lift(cotton(vPos, N, V, c.color, c.fuzz, sqrt(open)) * (.35 + .65 * open), uRoll) * uDim), 1.);
 }
 `;
 
@@ -263,13 +277,14 @@ void main() {
     open *= .55;
   }
   N = normalize(N + U * tilt.x + W * tilt.y);
-  outColor = vec4(develop(cotton(vPos, N, V, color, fuzz, sqrt(open)) * (.35 + .65 * open) * uDim), 1.);
+  vec3 lit = cotton(vPos, N, V, color, fuzz, sqrt(open)) * (.35 + .65 * open);
+  outColor = vec4(develop((vKind == 0 ? lift(lit, 1.) : lit) * uDim), 1.);
 }
 `;
 export const STITCH_FRAG = /* glsl */ `
 in vec3 vPos, vNormal;
 in vec2 vThread;
-in float vOpen, vTone;
+in float vOpen, vTone, vDeep;
 flat in int vKind;
 out vec4 outColor;
 uniform float uDim;
@@ -280,7 +295,8 @@ void main() {
   float px = fwidth(vThread.x) * 4.;
   float ply = mix(.92, .66 + .46 * (.5 + .5 * sin((vThread.x * 2. + vThread.y) * 12.566)), 1. - smoothstep(.3, 1., px));
   float end = 1. - .68 * smoothstep(.30, .5, abs(vThread.x - .5));
-  color *= vTone * ply * end;
+  color *= vTone * ply * end * 1.25;
+  color = mix(vec3(.006, .008, .014), color, smoothstep(.15, .75, vDeep));
   vec3 c = cotton(vPos, N, V, color, .25, sqrt(vOpen)) * (.45 + .55 * vOpen);
   outColor = vec4(develop(c * uDim), 1.);
 }

@@ -15,11 +15,11 @@ shade of the trees thins out as the year goes.
 **The path.**
 
 1. Ten centimetres of knee, close enough to count threads. The name is woven, not printed.
-2. The camera moves away along one line. The cloth rolls up and turns out to be a leg.
-3. Five close-ups, two years: seam, knee, pocket, turned-up hem, thigh.
-4. The leg walks on. Three cuts are three shadows on the wall.
-5. The picture is sewn shut. One thread is drawn out to show why the dye fades: only its skin is blue.
-6. The cloth is turned over. The label inside has your size and a stitch wherever you rubbed.
+2. The camera moves away along one line. The cloth rolls up and turns out to be the knee of a whole pair.
+3. One pair, two years: day one, the knees, the pocket, the turned-up hem, the back.
+4. The picture is sewn shut. One thread is drawn out to show why the dye fades: only its skin is blue.
+5. The seam is ripped open on a new pair. The legs are taken in and let out in front of you: three cuts.
+6. The camera looks over the waistband. The label inside has your size and a stitch wherever you rubbed.
 
 **Text.** On cloth, words live on a woven tape sewn down at both ends. On the wall they stand on
 fresh lime: the shader keeps shade, stains and numbers away from that patch. The test
@@ -32,5 +32,5 @@ are no photographs and no bought textures. The red is used for one thing only, t
 
 - A journal page. There is nothing true to put in it.
 - WebGPU. WebGL 2 draws this scene within its frame budget on every browser that was tested.
-- Meshopt. The walk is a series of poses of one cloth. Sixteen-bit positions packed with gzip came
-  out smaller than a compressed mesh per pose and need no decoder.
+- Meshopt. The pair is a table of simulated points and lists of what hangs on them. Differences
+  between neighbours packed with gzip need no decoder and come to well under a megabyte.

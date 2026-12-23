@@ -246,6 +246,19 @@ legend {
   font-variant-numeric: tabular-nums;
   background: var(--paper);
   border: 2px dashed transparent;
+  transition:
+    background-color 0.12s linear,
+    border-color 0.12s linear;
+}
+@media (hover: hover) {
+  .size:hover span,
+  .weight:hover span {
+    border-color: var(--rust);
+  }
+}
+.size:active span,
+.weight:active span {
+  translate: 0 1px;
 }
 .size input:checked + span,
 .weight input:checked + span {
@@ -578,10 +591,10 @@ tbody tr {
   }
   .fitting {
     position: relative;
-    height: 88svh;
+    height: 85svh;
   }
   .sheet {
-    padding: 2.5rem var(--edge) 4rem;
+    padding: 5rem var(--edge) 4rem;
     border-left: 0;
     border-top: 5px solid var(--red);
   }
@@ -619,5 +632,64 @@ tbody tr {
   }
   .lining nav a {
     font-size: clamp(2.2rem, 11.5vw, 4rem);
+  }
+}
+
+/* text leaves under a strip of the same paper, not under the floating labels of the header */
+.sheet::before,
+.page::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  height: 4.75rem;
+  margin: calc(var(--head) * -1) -3rem calc(var(--head) - 4.75rem - var(--gap));
+  background: linear-gradient(var(--lime) 88%, transparent);
+  pointer-events: none;
+}
+.sheet {
+  --head: 7.5rem;
+  --gap: 1.5rem;
+}
+.page {
+  --head: 8.5rem;
+  --gap: 1.75rem;
+}
+.care {
+  --gap: 2rem;
+}
+@media (max-width: 860px) {
+  .sheet {
+    --head: 5rem;
+  }
+}
+/* a buttonhole that opens: what is folded away has to look like it */
+summary {
+  gap: 0.9rem;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '';
+  flex: none;
+  width: 1.5rem;
+  height: 0.7rem;
+  border: 2px dashed var(--rust);
+  border-radius: 1rem;
+  background: linear-gradient(var(--ink), var(--ink)) 50% / 0.75rem 2px no-repeat;
+  transition:
+    rotate 0.24s var(--cloth),
+    background-size 0.24s var(--cloth);
+}
+details[open] > summary::before {
+  rotate: 90deg;
+  background-size: 0 2px;
+}
+@media (hover: hover) {
+  summary:hover::before {
+    background-size: 1.1rem 2px;
   }
 }

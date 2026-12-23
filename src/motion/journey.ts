@@ -32,7 +32,7 @@ export class Journey {
       const top =
         style.top === 'auto'
           ? innerHeight - height - parseFloat(style.bottom)
-          : parseFloat(style.top) - height / 2;
+          : parseFloat(style.top) - (style.transform === 'none' ? 0 : height / 2);
       return {
         el,
         left,
