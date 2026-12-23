@@ -50,6 +50,19 @@ startSettings(
 );
 void document.fonts.load('800 40px Franklin').finally(() => html.classList.add('fonts'));
 
+// on a phone the header steps aside while the page goes down
+let from = scrollY;
+addEventListener(
+  'scroll',
+  () => {
+    const by = scrollY - from;
+    if (Math.abs(by) < 14) return;
+    from = scrollY;
+    html.classList.toggle('tucked', by > 0 && scrollY > 120);
+  },
+  { passive: true },
+);
+
 const main = document.querySelector<HTMLElement>('main');
 const canvas = document.querySelector<HTMLCanvasElement>('#world');
 const able = drawable();

@@ -7,6 +7,8 @@ import type { World } from './world';
 const RAD = Math.PI / 180;
 const log = (a: number, b: number, t: number): number => Math.exp(mix(Math.log(a), Math.log(b), t));
 
+const BODY: Hold = { at: [0, 0.5, 0] };
+
 const isSpot = (hold: Hold): hold is Spot => Array.isArray(hold);
 
 /** Turns the pair, the sun and the camera from one set-up to the next. */
@@ -32,20 +34,25 @@ export class Director {
     );
   }
 
-  frame(from: Shot, to: Shot, t: number, room: number, lean = 0): void {
+  /** `walk`: how much of the pair is walking. Then it turns along the wall, a little towards the lens, and the lens steps back to see it whole. */
+  frame(from: Shot, to: Shot, t: number, room: number, lean = 0, walk = 0): void {
+    // a tall screen has no room for a stride from the side: there it comes towards the lens
+    const tall = this.world.camera.aspect < 0.9;
     const { a, b } = this;
     const k = smooth(t);
     // whole, it turns by a hand's breadth; close to the lens, by a finger's
     const free = mix(Math.min(9, from.far * 4), Math.min(9, to.far * 4), k);
-    this.pair.uniforms.uYaw.value = (mix(from.yaw, to.yaw, k) + lean * free) * RAD;
+    this.pair.uniforms.uYaw.value =
+      (mix(mix(from.yaw, to.yaw, k), tall ? 50 : 24, walk) + lean * free) * RAD;
     this.held(from.hold, a);
     this.held(to.hold, b);
-    a.lerp(b, k);
+    a.lerp(b, k).lerp(this.held(BODY, b), walk);
     this.sun(from, to, k);
     // distance changes in proportion, the way an eye judges it; between two close-ups it steps back
     const near = Math.max(from.far, to.far) < 1.2 ? 0.45 : 0;
     const far = (s: Shot): number => s.far * (s.far > 1.5 ? room : 1);
-    const r = log(far(from), far(to), k) + near * Math.sin(Math.PI * k);
+    const close = log(far(from), far(to), k) + near * Math.sin(Math.PI * k) * (1 - walk);
+    const r = mix(close, Math.max(close, tall ? 3.5 : 2.3 * room), walk);
     this.stand(a, mix(from.angle, to.angle, k), mix(from.rise, to.rise, k), r);
     this.lens(
       mix(from.fov, to.fov, k),
@@ -53,7 +60,7 @@ export class Director {
       mix(from.shift[1], to.shift[1], k),
       r,
     );
-    this.world.uniforms.uBlur.value = mix(from.blur, to.blur, k);
+    this.world.uniforms.uBlur.value = mix(mix(from.blur, to.blur, k), 0.3, walk);
     this.world.uniforms.uShade.value = mix(0.3, 1, smooth(span(r, 0.8, 2.2)));
   }
   /** Looks at a point from an angle, a height and a distance. */

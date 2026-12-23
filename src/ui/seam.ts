@@ -55,17 +55,32 @@ export class Seam {
       if (link instanceof HTMLAnchorElement && link.hash && link.pathname === location.pathname)
         this.set(false);
     });
-    addEventListener('resize', () => dialog.open && this.measure());
+    addEventListener('resize', () => {
+      this.stretch();
+      if (dialog.open) this.measure();
+    });
+    // the lining is laid out in a quiet moment: opening the menu only has to tear the seam
+    const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
+    idle(() => {
+      if (dialog.open) return;
+      this.stretch();
+      this.draw(0.5);
+      this.draw(0);
+    });
   }
-  private measure(): void {
-    const { canvas, button } = this;
+  private stretch(): void {
+    const { canvas } = this;
     if (!canvas) return;
-    const b = button?.getBoundingClientRect();
     const [w, h] = [innerWidth, innerHeight];
     const ratio = Math.min(devicePixelRatio, 1.5);
     canvas.width = w * ratio;
     canvas.height = h * ratio;
-    this.size = { w, h, x: b ? b.left + b.width / 2 : w * 0.9, ratio };
+    this.size = { w, h, x: w * 0.9, ratio };
+  }
+  private measure(): void {
+    if (!this.size.w) this.stretch();
+    const b = this.button?.getBoundingClientRect();
+    this.size.x = b ? b.left + b.width / 2 : this.size.w * 0.9;
     this.tops = this.labels.map((l) => {
       const r = l.getBoundingClientRect();
       return r.top + r.height / 2;
@@ -96,7 +111,11 @@ export class Seam {
     if (Math.floor(was * n) !== Math.floor(this.at * n)) this.onStitch(this.open);
     if (this.at < 1 && this.open) this.frame = requestAnimationFrame(this.run);
     else if (!this.open && this.at > 0) this.frame = requestAnimationFrame(this.run);
-    else if (!this.open) this.dialog?.close();
+    else if (!this.open) {
+      this.dialog?.close();
+      // not every browser counts a pressed button as focused
+      this.button?.focus({ preventScroll: true });
+    }
   };
 
   /** How far the cloth has parted at height y (0..1), 0..1. The tear runs down ahead of the gap. */

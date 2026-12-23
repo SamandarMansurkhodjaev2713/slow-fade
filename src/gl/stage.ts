@@ -49,7 +49,11 @@ export class Stage {
     const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
     if (!w || !h) return;
     [this.width, this.height] = [w, h];
-    this.best = Math.min(devicePixelRatio, w < 700 ? 2 : 1.6, Math.sqrt(3.4e6 / (w * h)));
+    this.best = Math.min(
+      Math.max(devicePixelRatio, 1.3),
+      w < 700 ? 2 : 1.6,
+      Math.sqrt(3.4e6 / (w * h)),
+    );
     this.world.resize(w, h, this.best);
     this.world.sharpen(this.share);
     this.scenery?.resize(w, h);
@@ -71,9 +75,9 @@ export class Stage {
     if (now - this.since > 2200) {
       const late = this.slow / this.frames;
       if (this.frames > 20) {
-        if (late > 0.14 && this.goal > 0.62) {
-          this.top = Math.max(0.62, this.goal - 0.04);
-          this.goal = Math.max(0.6, this.goal * 0.88);
+        if (late > 0.14 && this.goal > 0.7) {
+          this.top = Math.max(0.7, this.goal - 0.04);
+          this.goal = Math.max(0.68, this.goal * 0.88);
         } else if (late < 0.02) this.goal = Math.min(this.top, this.goal * 1.04);
       }
       this.slow = this.frames = 0;

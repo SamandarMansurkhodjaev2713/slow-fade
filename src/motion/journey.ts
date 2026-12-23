@@ -10,6 +10,13 @@ export class Journey {
     this.places = [...document.querySelectorAll<HTMLElement>('[data-at]')];
     this.names = this.places.map((p) => p.dataset['at'] ?? '');
     this.measure();
+    // a ticket may be reached with Tab while the camera is elsewhere: the page goes to its place
+    document.addEventListener('focusin', (e) => {
+      const i = this.texts.findIndex(
+        (t) => t && e.target instanceof Node && t.el.contains(e.target),
+      );
+      if (i >= 0 && !this.texts[i]?.on) scrollTo({ top: this.tops[i] ?? 0, behavior: 'instant' });
+    });
   }
   /** Where the words of each place stand on the screen, pixels. They do not move while they can be read. */
   private texts: ({
@@ -19,9 +26,18 @@ export class Journey {
     right: number;
     bottom: number;
     on: boolean;
+    /** How far the page may be from the place while the words still stand still. */
+    reach: number;
   } | null)[] = [];
   measure(): void {
     const y = scrollY;
+    const foot = document.querySelector<HTMLElement>('.foot')?.offsetTop ?? Infinity;
+    // a place is reached when its text stands in the middle of the screen
+    this.tops = this.places.map((p, i) => {
+      if (!i) return 0;
+      const r = p.getBoundingClientRect();
+      return r.top + y + (r.height - innerHeight) / 2;
+    });
     this.texts = this.places.map((p, i) => {
       const el = p.querySelector<HTMLElement>('.words');
       if (!el) return null;
@@ -39,14 +55,13 @@ export class Journey {
         top,
         right: left + width,
         bottom: top + height,
+        // a ticket that lies still leaves before the footer can cut through its lines
+        reach:
+          style.position === 'fixed'
+            ? foot - innerHeight + 110 - (this.tops[i] ?? 0)
+            : Math.max(40, (p.offsetHeight - innerHeight) / 2 + 2),
         on: this.texts[i]?.on ?? true,
       };
-    });
-    // a place is reached when its text stands in the middle of the screen
-    this.tops = this.places.map((p, i) => {
-      if (!i) return 0;
-      const r = p.getBoundingClientRect();
-      return r.top + y + (r.height - innerHeight) / 2;
     });
   }
   /**
@@ -55,6 +70,7 @@ export class Journey {
    */
   speak(
     at: number,
+    y: number,
     clean: (
       slot: 0 | 1,
       share: number,
@@ -66,7 +82,7 @@ export class Journey {
       if (!t) return;
       // a line is either there or not: half-seen words are only noise
       const far = Math.abs(at - i);
-      const on = far < (t.on ? 0.2 : 0.13);
+      const on = far < (t.on ? 0.2 : 0.13) && Math.abs(y - (this.tops[i] ?? 0)) <= t.reach;
       if (on !== t.on) {
         t.on = on;
         t.el.classList.toggle('off', !on);

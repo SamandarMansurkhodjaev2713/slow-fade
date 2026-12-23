@@ -20,8 +20,6 @@ export class Fitting implements Scenery {
   private wanted = FIRST;
   private months = 0;
   private aged = 0;
-  private phase = 0.1;
-  private strolled = 0;
   private coming = 0;
   private going = 0;
   private turn = 1;
@@ -54,10 +52,11 @@ export class Fitting implements Scenery {
       await document.fonts.load('800 40px Franklin');
       await this.pair.load();
       await this.pair.cut(this.cut).catch(() => undefined);
-      this.pair.pose(this.phase, 'straight', this.cut, 1, 0);
+      this.pair.pose('straight', this.cut, 1, 0);
       await Promise.all([
-        renderer.compileAsync(scene, camera),
-        renderer.compileAsync(world.shadowScene, camera),
+        world.compile(scene, camera),
+        world.compile(world.shadowScene, camera, world.shadow),
+        world.ready,
       ]);
     } catch {
       // the photograph of the pair stays where it is
@@ -100,13 +99,7 @@ export class Fitting implements Scenery {
     this.aged = calm ? this.months : follow(this.aged, this.months, 5, dt);
     if (walks) {
       u.uTime.value += dt;
-      if (pair.walks) {
-        const go = dt / pair.period;
-        this.phase += go;
-        this.strolled += go * pair.stride;
-      }
     }
-    u.uStroll.value = -this.strolled;
     u.uYears.value = worn(this.aged);
     if (this.months !== this.coming && this.turn >= 1) {
       [this.going, this.coming, this.turn] = [this.coming, this.months, 0];
@@ -119,7 +112,7 @@ export class Fitting implements Scenery {
     const season = 0.5 + 0.5 * Math.cos((this.aged / 12) * 2 * Math.PI);
     u.uSeason.value = season;
     u.uSun.value.set(0.56, 0.28 + 0.05 * season, 0.78).normalize();
-    pair.pose(this.phase, 'straight', this.cut, 1, 0);
+    pair.pose('straight', this.cut, 1, 0);
     // a narrow frame steps back, so that the pair never touches its edges
     const far = 3.15 * Math.max(1, 0.6 / (width / height));
     pair.uniforms.uYaw.value = (80 * Math.PI) / 180 - this.angle;
@@ -130,7 +123,7 @@ export class Fitting implements Scenery {
     pair.where([0, 0.13, -0.78], this.feet[1]);
     u.uFeet.value.set(this.feet[0].x, this.feet[0].z, this.feet[1].x, this.feet[1].z);
     u.uBlur.value = 0.4;
-    world.castShadow();
+    world.castShadow(...pair.outline);
     world.shoot(world.scene, world.camera);
     const moving =
       this.turn < 1 ||

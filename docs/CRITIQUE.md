@@ -56,3 +56,17 @@ was sent back and what came of it.
 | Text on the inner pages was cut by the floating header       | It leaves under a strip of the same paper                                            |
 | Folded sections looked like plain headings                   | A buttonhole in front of them that opens                                             |
 | A button answered the hand only with a slightly bigger rivet | The rivet is turned home, the thread is pulled tight, light runs out from the copper |
+
+## Round 6: the owner's eye and a buyer's
+
+| Seen                                                                                    | Done                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Art direction: the key left the mark of a magnifying glass, the phone of a crumpled box | A flat hard slab irons the cloth over it and wears it along the edges, most at the corners. The key has a bow with a hole, a stem and three teeth; the coin is fainter |
+| Material: from half a metre the cloth had the grain of wood                             | Wear breaks along the twill line, not along the warp, and the ribs lose their dye before the furrows                                                                   |
+| Light: an unworn pair was nearly a black cut-out                                        | Sun on the slabs comes back up into the shade, starch gives folds a dull sheen, new cloth creases harder                                                               |
+| Camera: edges of the pair in small stairs                                               | More pixels than the screen has on plain displays, and a curve instead of a straight line when the picture is stretched                                                |
+| Street: soft plaster, white outlines round every patch, blurred numbers                 | Sand and brush marks close up, a patch only throws a line of shade, numbers have the hard edge of a stencil                                                            |
+| Phone: the ticket with words rode up over the knee it was talking about                 | It stays under the thumb, the picture above it is free, and the footer slides over it                                                                                  |
+| Motion: two years went by and the pair stood still                                      | From number to number it takes four steps along the wall. The scroll walks it, and walks it back                                                                       |
+| Quality: Back pressed while labels were turning left the page in the wrong language     | The address is looked at once more when they have settled                                                                                                              |
+| Quality: marks rubbed in the last half second before leaving were lost                  | They are written down when the page is hidden                                                                                                                          |

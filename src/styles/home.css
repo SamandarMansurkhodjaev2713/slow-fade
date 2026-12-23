@@ -166,6 +166,12 @@
   .stop .words > p {
     font-size: 1.125rem;
   }
+  /* the ticket lies under the thumb and never rides up over the pair; the footer slides over it */
+  .live .stop .words {
+    position: fixed;
+    inset: auto 0.9rem max(0.9rem, env(safe-area-inset-bottom));
+    width: auto;
+  }
 }
 
 /* on a phone the words always have their own tape: under a thumb there is no quiet wall */

@@ -26,6 +26,9 @@ export interface HomeEvents {
   /** One pass of the shuttle, one footfall, or the speed of a hand on the cloth. */
   readonly sound: (what: 'pick' | 'step' | 'rub', force: number) => void;
 }
+/** Rounds of two steps between two numbers: as far as they stand from each other on the wall. */
+const ROUNDS = 2;
+
 export const startHome = (canvas: HTMLCanvasElement, models: string, events: HomeEvents): Home =>
   new Home(canvas, models, events);
 
@@ -44,9 +47,9 @@ export class Home implements Scenery {
   private metres = scaleOf(1440);
   private room = 1;
   private place = 0;
-  private phase = 0;
-  private strolled = 0;
-  private pace = 0;
+  /** The pair knows how to walk, and the street under it moves. */
+  private strolls = false;
+  private round = 0;
   private loom = -1;
   private y = scrollY;
   private lastY = scrollY;
@@ -100,11 +103,13 @@ export class Home implements Scenery {
       () => false,
     );
     await Promise.all([
-      renderer.compileAsync(world.sheet, camera),
+      world.compile(world.sheet, camera),
+      world.compilePage(),
+      world.ready,
       document.fonts.load('800 40px Franklin'),
     ]);
-    renderer.initTexture(world.uniforms.uNoise.value);
     world.warm(world.sheet, camera);
+    world.warmPage();
     this.listen();
     this.stage.play(this);
     this.html.classList.add('live');
@@ -118,9 +123,9 @@ export class Home implements Scenery {
     // without the pair the page keeps its cloth, its words and its shop
     if (!(await pair)) return void this.html.classList.add('ready');
     const compiled = Promise.all([
-      renderer.compileAsync(scene, camera),
-      renderer.compileAsync(world.shadowScene, camera),
-      renderer.compileAsync(this.bench.scene, this.bench.camera),
+      world.compile(scene, camera),
+      world.compile(world.shadowScene, camera, world.shadow),
+      world.compile(this.bench.scene, this.bench.camera),
     ]);
     await this.done;
     await compiled;
@@ -129,6 +134,8 @@ export class Home implements Scenery {
     const steps: (() => void)[] = [
       () => u.uRelief.value && renderer.initTexture(u.uRelief.value),
       () => u.uHide.value && renderer.initTexture(u.uHide.value),
+      () => u.uLaid.value && renderer.initTexture(u.uLaid.value),
+      ...this.pair.sheets('straight').map((sheet) => () => renderer.initTexture(sheet)),
       () => this.embroider(),
       ...[-1, 0, 6, 12, 18, 24].map((m) => () => renderer.initTexture(this.signs.get(m))),
       ...this.pair.meshes.map((part) => () => world.warm(part, camera)),
@@ -141,6 +148,7 @@ export class Home implements Scenery {
     for (const step of steps) {
       await idle();
       step();
+      await world.settled();
     }
     this.pair.where(KNEE, this.centre);
     world.uniforms.uCentre.value.copy(this.centre);
@@ -152,6 +160,8 @@ export class Home implements Scenery {
       await idle();
       await this.pair.cut(name).catch(() => undefined);
     }
+    await idle();
+    await this.pair.learn().catch(() => undefined);
     marks.watch(() => {
       clearTimeout(this.sewing);
       this.sewing = window.setTimeout(() => this.embroider(), 900);
@@ -248,7 +258,6 @@ export class Home implements Scenery {
     const why = journey.index('why');
     const alive = this.walking && !calm;
     if (alive) u.uTime.value += dt;
-    this.step(alive && !flat, dt);
 
     this.leaned = calm || flat ? 0 : follow(this.leaned, this.lean, 3, dt);
 
@@ -258,7 +267,7 @@ export class Home implements Scenery {
       const [from, to, k] = this.between(t, why);
       this.age(from, to, k, t);
       for (const c of u.uCalm.value) c.set(-9e4, -9e4, -9e4, -9e4);
-      journey.speak(t, this.clean);
+      journey.speak(t, this.y, this.clean);
       world.sheet.visible = flat;
       pair.group.visible = !flat;
       this.label.mesh.visible = !flat && t > journey.index('wide');
@@ -266,17 +275,18 @@ export class Home implements Scenery {
       // the name was only ever in the cloth of the first screen: it goes back to plain twill as the leg rolls up
       u.uWoven.value = 1 - smooth(span(first, 0.3, 0.55));
       u.uRoll.value = rolled;
+      const walk = this.step(t, why);
       if (!flat) this.dress(t, 1 - rolled);
       if (t < 1) this.pullBack(first);
-      else this.director.frame(this.shots[from], this.shots[to], k, this.room, this.leaned);
+      else this.director.frame(this.shots[from], this.shots[to], k, this.room, this.leaned, walk);
       if (flat) u.uHasShadow.value = 0;
       else {
         this.stand();
-        world.castShadow();
+        world.castShadow(...pair.outline);
       }
       world.shoot(world.scene, world.camera);
       airy = !flat && u.uShade.value > 0.4;
-    } else journey.speak(t, () => undefined);
+    } else journey.speak(t, this.y, () => undefined);
     const bench = Math.abs(t - why) < 0.97;
     if (bench) {
       const { x, y, z } = u.uSun.value;
@@ -295,21 +305,39 @@ export class Home implements Scenery {
       this.rush > 0.01 ||
       (this.known > 0 && this.known < 1) ||
       Math.abs(this.leaned - (calm || flat ? 0 : this.lean)) > 0.004 ||
-      (alive && (airy || bench || this.pace > 0.002))
+      (alive && (airy || bench))
     );
   }
 
-  /** Only a pair that has learnt to walk needs this: how fast it goes and how much street has passed. */
-  private step(on: boolean, dt: number): void {
-    const { pair } = this;
-    if (!pair.walks) return;
-    this.pace = follow(this.pace, on ? 1 + Math.min(1.1, this.rush * 0.5) : 0, 2.6, dt);
-    const go = (dt / pair.period) * this.pace;
-    if (Math.floor(this.phase * 2) !== Math.floor((this.phase + go) * 2))
-      this.events.sound('step', this.pace);
-    this.phase += go;
-    this.strolled += go * pair.stride;
-    this.stage.world.uniforms.uStroll.value = -this.strolled;
+  /**
+   * From one number on the wall to the next there are four steps, and the scroll takes them: up the
+   * page the pair walks back. Says how much of it is walking now.
+   */
+  private step(t: number, why: number): number {
+    const { pair, stage } = this;
+    const { uStroll, uCell, uSigns, uSigns2 } = stage.world.uniforms;
+    // the street may only be changed for a longer one while nobody sees it
+    if (!this.strolls && pair.walks && !stage.calm && (t < 0.05 || t > why)) this.strolls = true;
+    if (!this.strolls) return 0;
+    const last = why - 1;
+    const f = clamp(t - 1, 0, last - 1);
+    const from = Math.min(last - 2, Math.floor(f));
+    const k = f - from;
+    const gone = smooth(span(k, 0.05, 0.95));
+    const share = smooth(span(k, 0.06, 0.28)) * (1 - smooth(span(k, 0.72, 0.94)));
+    const round = (from + gone) * ROUNDS;
+    if (share > 0.3 && Math.floor(round * 2) !== Math.floor(this.round * 2))
+      this.events.sound('step', 0.4 + share * 0.6);
+    this.round = round;
+    uCell.value = from;
+    if (t <= why) {
+      uSigns2.value = this.signs.get(from * 6);
+      uSigns.value = this.signs.get(from * 6 + 6);
+    }
+    uStroll.value = -round * Garment.STRIDE;
+    const walking = this.walking ? share : 0;
+    pair.step(round, walking);
+    return walking;
   }
   /** Which two set-ups the page is between, and how far. The thread has no street behind it. */
   private between(t: number, why: number): readonly [Place, Place, number] {
@@ -326,7 +354,6 @@ export class Home implements Scenery {
     const f = clamp(t - this.journey.index('straight'), 0, 2);
     const i = Math.min(1, Math.floor(f));
     this.pair.pose(
-      this.phase,
       CUT_AT[i] ?? 'straight',
       CUT_AT[i + 1] ?? 'wide',
       smooth(span(f - i, 0.15, 0.85)),
@@ -337,8 +364,8 @@ export class Home implements Scenery {
   /** Where the hems touch the slabs. */
   private stand(): void {
     const [a, b] = this.feet;
-    this.pair.where([1, 0.13, -0.78], a);
-    this.pair.where([0, 0.13, -0.78], b);
+    this.pair.where([1, 0.13, -0.78], a, true);
+    this.pair.where([0, 0.13, -0.78], b, true);
     this.stage.world.uniforms.uFeet.value.set(a.x, a.z, b.x, b.z);
   }
 

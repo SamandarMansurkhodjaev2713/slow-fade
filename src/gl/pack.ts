@@ -1,5 +1,4 @@
-import type { Cut } from '../state/cuts';
-import { tailored } from './tailor';
+import { dress } from './walk';
 
 /**
  * A sewn pair as the pattern cutter packed it: points of the simulated cloth, the flat pattern they
@@ -8,24 +7,13 @@ import { tailored } from './tailor';
  */
 export interface Pack {
   readonly count: number;
-  readonly phases: number;
-  /** Seconds for one step cycle and metres it covers. Zero for a pair that stands. */
-  readonly period: number;
-  readonly stride: number;
   /** Inside leg and front rise on the flat, metres. */
   readonly inseam: number;
   readonly rise: number;
   readonly mirror: readonly number[];
   readonly relief: Relief;
-  readonly shapes: Readonly<Record<Cut, Shape>>;
-  readonly cloth: {
-    readonly point: Uint16Array;
-    readonly piece: Uint8Array;
-    readonly flat: Float32Array;
-    readonly index: Uint16Array;
-  };
-  /** Triangles of the band: it is drawn as a part, but its points still need normals. */
-  readonly band: Uint16Array;
+  readonly shape: Shape;
+  readonly cloth: Pattern;
   readonly parts: {
     readonly on: Uint16Array;
     readonly share: Uint16Array;
@@ -47,15 +35,14 @@ export interface Pack {
     readonly look: Uint8Array;
   };
 }
-/** One cut on one body. Every cut keeps the same points in the same order, so one can turn into another. */
-export interface Shape {
-  /** Phase after phase, x y z for each point. */
-  readonly points: Float32Array;
-  /** How much sky a point sees, 0 to 252. */
-  readonly open: Uint8Array;
-  /** Rubbed by the world, and crest or hollow of a fold: two numbers a point. */
-  readonly worn: Uint8Array;
-}
+/** Texels in a row of a table. The same number stands in the shader. */
+export const ACROSS = 128;
+/**
+ * One cut on one body, a table for every moment of the step. The first half of a table holds places
+ * and how much sky they see, the second half normals and wear. Every cut keeps the same points in the
+ * same order, so one can turn into another.
+ */
+export type Shape = readonly Float32Array[];
 export interface Relief {
   readonly origin: readonly [number, number];
   readonly size: readonly [number, number];
@@ -73,8 +60,6 @@ interface Header {
   readonly relief: Relief;
   readonly L: number;
   readonly rise: number;
-  readonly period: number;
-  readonly stride: number;
   readonly blocks: Readonly<Record<string, readonly [number, number, string]>>;
 }
 /** Parts whose pattern runs from 0 to 1 instead of metres: hide, printed label, woven tab. */
@@ -110,7 +95,16 @@ async function unpack(url: string): Promise<File> {
   return { head, read };
 }
 
-function shapeOf({ head, read }: File): Shape {
+/** Points of a cut as they are in the file, before they are worked into tables. */
+export interface Bare {
+  /** Phase after phase, x y z for each point. */
+  readonly points: Float32Array;
+  /** How much sky a point sees, 0 to 252. */
+  readonly open: Uint8Array;
+  /** Rubbed by the world, and crest or hollow of a fold: two numbers a point. */
+  readonly worn: Uint8Array;
+}
+function bare({ head, read }: File): Bare {
   const { points: count, phases } = head;
   const parent = read('parent');
   const steps = read('points');
@@ -139,37 +133,121 @@ function shapeOf({ head, read }: File): Shape {
   for (let i = 0; i < count; i++) worn.set([fade[i] ?? 0, fade[count + i] ?? 128], i * 2);
   return { points, open, worn };
 }
-export const loadShape = async (url: string): Promise<Shape> => shapeOf(await unpack(url));
+/** What the cloth is cut from, and which three points make each triangle. */
+export interface Pattern {
+  readonly count: number;
+  /** One entry for every drawn corner: its point, its piece, its place on the piece. */
+  readonly point: Uint16Array;
+  readonly piece: Uint8Array;
+  readonly flat: Float32Array;
+  readonly index: Uint16Array;
+  /** Triangles by number of point, cloth first and then the band. */
+  readonly corners: Uint16Array;
+}
+/** The pair that was opened first. Kept for the cuts and the steps that come later. */
+let first: { readonly pattern: Pattern; readonly bare: Bare } | null = null;
+
+function tables({ points, open, worn }: Bare, corners: Uint16Array): Shape {
+  const count = worn.length / 2;
+  const N = ACROSS * Math.ceil(count / ACROSS) * 4;
+  const out: Float32Array[] = [];
+  for (let base = 0; base < points.length; base += count * 3) {
+    const table = new Float32Array(N * 2);
+    const at = (i: number, axis: number): number => points[base + i * 3 + axis] ?? 0;
+    for (let t = 0; t < corners.length; t += 3) {
+      const abc = corners.subarray(t, t + 3);
+      const [a = 0, b = 0, c = 0] = abc;
+      const [ux, uy, uz] = [at(b, 0) - at(a, 0), at(b, 1) - at(a, 1), at(b, 2) - at(a, 2)];
+      const [vx, vy, vz] = [at(c, 0) - at(a, 0), at(c, 1) - at(a, 1), at(c, 2) - at(a, 2)];
+      const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      for (const corner of abc)
+        n.forEach((v, e) => {
+          const o = N + corner * 4 + e;
+          table[o] = (table[o] ?? 0) + v;
+        });
+    }
+    for (let i = 0; i < count; i++) {
+      const o = i * 4;
+      table.set([at(i, 0), at(i, 1), at(i, 2), (open[base / 3 + i] ?? 0) / 252], o);
+      const n = table.subarray(N + o, N + o + 3);
+      const l = Math.hypot(...n) || 1;
+      n.forEach((v, e) => (n[e] = v / l));
+      // whole steps of rubbing, and the fold in what is left over
+      table[N + o + 3] = (worn[i * 2] ?? 0) + (worn[i * 2 + 1] ?? 0) / 256;
+    }
+    out.push(table);
+  }
+  return out;
+}
+export const loadShape = async (url: string): Promise<Shape> =>
+  first ? tables(bare(await unpack(url)), first.pattern.corners) : [];
+/**
+ * At full stride both hems of an empty pair hang in the air: there are no shoes to fill the gap. The
+ * hips come down a little further than on a body, and the walk gets its weight back.
+ */
+function settled(steps: Bare): Bare {
+  const { points, open, worn } = steps;
+  const moment = (points.length / open.length) * (worn.length / 2);
+  for (let base = 0; base < points.length; base += moment) {
+    let low = Infinity;
+    for (let i = base + 1; i < base + moment; i += 3) low = Math.min(low, points[i] ?? 0);
+    const down = Math.max(0, low - 0.0022) * 0.62;
+    for (let i = base + 1; i < base + moment; i += 3) points[i] = (points[i] ?? 0) - down;
+  }
+  return steps;
+}
+/** Twelve moments of a step. They were worked out on the coarse pair; a fine one is hung on them. */
+export async function loadWalk(url: string, coarse: string): Promise<Shape> {
+  if (!first) return [];
+  const { pattern, bare: still } = first;
+  const steps = settled(bare(await unpack(url)));
+  if (steps.worn.length / 2 === pattern.count) return tables(steps, pattern.corners);
+  const file = await unpack(coarse);
+  return tables(dress(pattern, still, patternOf(file), bare(file), steps), pattern.corners);
+}
+/** Rows of a table become columns: x x x y y y z z z to xyz xyz xyz. */
+function woven<T extends { [i: number]: number }>(
+  { read }: File,
+  name: string,
+  rows: number,
+  out: T,
+  scale: number | ((i: number) => number) = 1,
+  wide = rows,
+): T {
+  const v = read(name);
+  const n = v.length / rows;
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i < n; i++)
+      out[i * wide + r] = (v[r * n + i] ?? 0) * (typeof scale === 'number' ? scale : scale(i));
+  return out;
+}
+function summed({ read }: File, name: string): Uint16Array {
+  let sum = 0;
+  return Uint16Array.from(read(name), (d) => (sum += d));
+}
+function patternOf(file: File): Pattern {
+  const { head, read } = file;
+  const point = Uint16Array.from(read('dpoint'));
+  const index = summed(file, 'tris');
+  const band = summed(file, 'band');
+  const corners = new Uint16Array(index.length + band.length);
+  index.forEach((i, k) => (corners[k] = point[i] ?? 0));
+  corners.set(band, index.length);
+  return {
+    count: head.points,
+    point,
+    piece: Uint8Array.from(read('dpiece')),
+    flat: woven(file, 'duv', 2, new Float32Array(point.length * 2), head.uv),
+    index,
+    corners,
+  };
+}
 
 export async function loadPack(url: string): Promise<Pack> {
   const file = await unpack(url);
   const { head, read } = file;
-  /** Rows of a table become columns: x x x y y y z z z to xyz xyz xyz. */
-  const woven = <T extends { [i: number]: number }>(
-    name: string,
-    rows: number,
-    out: T,
-    scale: number | ((i: number) => number) = 1,
-    wide = rows,
-  ): T => {
-    const v = read(name);
-    const n = v.length / rows;
-    for (let r = 0; r < rows; r++)
-      for (let i = 0; i < n; i++)
-        out[i * wide + r] = (v[r * n + i] ?? 0) * (typeof scale === 'number' ? scale : scale(i));
-    return out;
-  };
-  const summed = (name: string): Uint16Array => {
-    const v = read(name);
-    let sum = 0;
-    return Uint16Array.from(v, (d) => (sum += d));
-  };
-
-  const point = Uint16Array.from(read('dpoint'));
-  const piece = Uint8Array.from(read('dpiece'));
-  const side = new Int8Array(head.points);
-  point.forEach((p, i) => (side[p] = (piece[i] ?? 0) % 2 ? 1 : -1));
-  const straight = shapeOf(file);
+  const pattern = patternOf(file);
+  first = { pattern, bare: bare(file) };
   const kind = Uint8Array.from(read('pmat'));
   const m = kind.length;
   const smat = read('smat');
@@ -180,45 +258,32 @@ export async function loadPack(url: string): Promise<Pack> {
 
   return {
     count: head.points,
-    phases: head.phases,
-    period: head.period,
-    stride: head.stride,
     inseam: head.L,
     rise: head.rise,
     mirror: head.mirror,
     relief: head.relief,
-    shapes: {
-      straight,
-      taper: tailored(straight, side, 'taper'),
-      wide: tailored(straight, side, 'wide'),
-    },
-    cloth: {
-      point,
-      piece,
-      flat: woven('duv', 2, new Float32Array(point.length * 2), head.uv),
-      index: summed('tris'),
-    },
-    band: summed('band'),
+    shape: tables(first.bare, pattern.corners),
+    cloth: pattern,
     parts: {
-      on: woven('ptri', 3, new Uint16Array(m * 4), 1, 4),
-      share: woven('pw', 2, new Uint16Array(m * 2)),
-      off: woven('poff', 3, new Int16Array(m * 4), 1, 4),
-      normal: woven('pn', 3, new Int8Array(m * 4), 1, 4),
-      flat: woven('puv', 2, new Float32Array(m * 2), (i) =>
+      on: woven(file, 'ptri', 3, new Uint16Array(m * 4), 1, 4),
+      share: woven(file, 'pw', 2, new Uint16Array(m * 2)),
+      off: woven(file, 'poff', 3, new Int16Array(m * 4), 1, 4),
+      normal: woven(file, 'pn', 3, new Int8Array(m * 4), 1, 4),
+      flat: woven(file, 'puv', 2, new Float32Array(m * 2), (i) =>
         PICTURES.has(kind[i] ?? 0) ? 1 / 20000 : 4e-5,
       ),
       edge: Uint8Array.from(read('pedge')),
       kind,
-      fade: woven('pfade', 3, new Uint8Array(m * 4), 1, 4),
-      index: summed('pidx'),
+      fade: woven(file, 'pfade', 3, new Uint8Array(m * 4), 1, 4),
+      index: summed(file, 'pidx'),
     },
     stitches: {
       count: n,
-      on: woven('stri', 3, new Uint16Array(n * 4), 1, 4),
-      share: woven('sw', 2, new Uint8Array(n * 4), 1, 4),
-      off: woven('soff', 3, new Int16Array(n * 4), 1, 4),
-      along: woven('sdir', 3, new Int8Array(n * 4), 1, 4),
-      up: woven('sn', 3, new Int8Array(n * 4), 1, 4),
+      on: woven(file, 'stri', 3, new Uint16Array(n * 4), 1, 4),
+      share: woven(file, 'sw', 2, new Uint8Array(n * 4), 1, 4),
+      off: woven(file, 'soff', 3, new Int16Array(n * 4), 1, 4),
+      along: woven(file, 'sdir', 3, new Int8Array(n * 4), 1, 4),
+      up: woven(file, 'sn', 3, new Int8Array(n * 4), 1, 4),
       look,
     },
   };

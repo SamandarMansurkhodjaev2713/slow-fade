@@ -131,6 +131,9 @@ export class Tongue {
     } finally {
       this.turning = false;
     }
+    // somebody may have pressed Back while the labels were still in the air
+    const now = langOf(location.pathname);
+    if (now !== document.documentElement.lang) void this.turn(now, location.href, false);
   }
 
   private async flip(theirs: readonly Piece[], middle: () => void): Promise<void> {

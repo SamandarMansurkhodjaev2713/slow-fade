@@ -6,17 +6,26 @@ uniform vec2 uKnee;
 const float CLOSE_SIZE = .1, WORDS = .1;
 
 float box(vec2 p, vec2 b, float r) { vec2 d = abs(p) - b + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
-// height of what lies in the pocket, in metres: a phone, a key, a coin. Counted from the top of the front
-float carried(vec2 q) {
-  vec2 a = q - vec2(-.012, -.185);
-  a = mat2(.985, .17, -.17, .985) * a;
-  float d = box(a, vec2(.0355, .073), .009);
-  float h = smoothstep(.0045, -.0035, d) * .0050;
-  vec2 k = mat2(.80, -.6, .6, .80) * (q - vec2(.064, -.205));
-  float key = min(length(k - vec2(0, .021)) - .0125, box(k + vec2(0, .010), vec2(.0036, .024), .002));
-  h = max(h, smoothstep(.003, -.002, key) * .0024);
-  h = max(h, smoothstep(.003, -.002, length(q - vec2(.052, -.140)) - .0122) * .0020);
-  return h;
+// distance to the outline of what lies in the pocket: x a phone, y a door key, z a coin. Metres
+// from the top of the front
+vec3 carried(vec2 q) {
+  vec2 a = q - vec2(-.012, -.182);
+  a = mat2(.993, .118, -.118, .993) * a;
+  float phone = box(a, vec2(.0355, .0725), .0085);
+  // a key: round bow with a hole in it, a stem, and three teeth of different length on one side
+  vec2 k = mat2(.90, -.436, .436, .90) * (q - vec2(.061, -.208));
+  float bow = length(k - vec2(0, .021));
+  float key = max(bow - .0112, .0040 - length(k - vec2(0, .0245)));
+  key = min(key, box(k + vec2(0, .0090), vec2(.0026, .0215), .001));
+  key = min(key, box(k - vec2(.0042, -.0275), vec2(.0036, .0017), .0004));
+  key = min(key, box(k - vec2(.0034, -.0228), vec2(.0028, .0013), .0004));
+  key = min(key, box(k - vec2(.0039, -.0186), vec2(.0033, .0011), .0004));
+  return vec3(phone, key, length(q - vec2(.054, -.138)) - .0116);
+}
+// how far it stands out under the cloth: denim is thick, it rounds off every edge
+float bulge(vec2 q) {
+  vec3 d = carried(q);
+  return max(max(smoothstep(.0030, -.0030, d.x) * .0052, smoothstep(.0022, -.0016, d.y) * .0026), smoothstep(.0030, -.0020, d.z) * .0010);
 }
 `;
 
@@ -29,8 +38,12 @@ vec3 cotton(vec3 pos, vec3 N, vec3 V, vec3 color, float fuzz, float open) {
   float up = .5 + .5 * N.y;
   vec3 around = uSky * (.35 + .65 * up) + uBounce * (.55 * max(0., -N.x) + .35 * (1. - up));
   around *= open * open;
+  // sun on the slabs in front comes back up from below: the side away from the sky is never black
+  around += uSunColor * vec3(.120, .117, .112) * max(0., dot(N, vec3(.50, -.42, .76))) * (.25 + .75 * open) * smoothstep(1.6, .1, pos.y);
   float rim = pow(1. - clamp(dot(N, V), 0., 1.), 3.5) * fuzz;
   vec3 hair = (color * .6 + vec3(.035, .045, .07)) * rim;
-  return color * (uSunColor * direct + around) + hair * (uSunColor * direct * 1.2 + around * .9);
+  // starch: stiff new cloth has a dull sheen along the top of every fold
+  float sheen = pow(max(dot(N, normalize(uSun + V)), 0.), 9.) * fuzz * .030;
+  return color * (uSunColor * direct + around) + hair * (uSunColor * direct * 1.2 + around * .9) + vec3(.75, .88, 1.) * sheen * uSunColor * direct;
 }
 `;

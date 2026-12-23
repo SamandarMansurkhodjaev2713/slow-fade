@@ -91,7 +91,7 @@ vec2 weave(vec2 p, float woven) {
 
 // from the skin of a rope-dyed thread to its white middle
 vec3 indigo(float w) {
-  const vec3 raw = vec3(.0092, .0117, .0190), deep = vec3(.0135, .0195, .0345), blue = vec3(.0300, .0475, .0830), mid = vec3(.0880, .1320, .2000), pale = vec3(.2350, .2920, .3560), core = vec3(.5100, .5300, .5300);
+  const vec3 raw = vec3(.0112, .0152, .0265), deep = vec3(.0150, .0225, .0420), blue = vec3(.0300, .0475, .0830), mid = vec3(.0880, .1320, .2000), pale = vec3(.2350, .2920, .3560), core = vec3(.5100, .5300, .5300);
   w = clamp(w, 0., 1.);
   return w < .16 ? mix(raw, deep, w / .16) : w < .34 ? mix(deep, blue, (w - .16) / .18) : w < .55 ? mix(blue, mid, (w - .34) / .21) : w < .76 ? mix(mid, pale, (w - .55) / .21) : mix(pale, core, (w - .76) / .24);
 }
@@ -135,7 +135,7 @@ Cloth denim(vec2 q, float wear, float woven) {
   float mid = 1. - smoothstep(.75, 1.7, px);
   Cloth o;
   // uneven yarn: short soft slubs, never long enough to read as stripes
-  float streak = (grain(vec2(q.x * 41., q.y * 9.)).r - .5) * .5 + (grain(vec2(q.x * 170., q.y * 21.)).g - .5) * .5 * (1. - smoothstep(1.4, 5., px));
+  float streak = (grain(vec2(q.x * 57., q.y * 19.)).r - .5) * .32 + (grain(vec2(q.x * 170., q.y * 46.)).g - .5) * .5 * (1. - smoothstep(1.4, 5., px));
   float cloud = grain(q * 4.1).b - .5;
   float w = wear + streak * (.03 + .16 * wear) + cloud * .10 * wear;
   float diag = 0.;
@@ -144,12 +144,12 @@ Cloth denim(vec2 q, float wear, float woven) {
     diag = (.5 + .5 * cos((p.x - p.y) * 1.5708 - 3.1416)) * mid * (1. - near);
   }
   // rubbing takes the ribs, and the furrows between them stay blue
-  vec3 skin = indigo(w * mix(1., .52 + .80 * diag, mid));
+  vec3 skin = indigo(w * mix(1., .40 + 1.02 * diag, mid));
   const vec3 weft = vec3(.56, .58, .60);
   vec3 stained = mix(vec3(.10, .14, .22), weft, smoothstep(.05, .7, wear) * .75 + .08);
   vec3 wrong = weft * .82;
   // from an arm's length twill is dark ribs with grey dust between them, and no two threads are as thick
-  float rib = mix(.86, .56 + .56 * diag, mid);
+  float rib = mix(.86, .44 + .74 * diag, mid);
   o.color = mix(skin * rib * (1. + streak * .55 + cloud * .25) + stained * (.028 + .085 * (1. - diag) * mid), wrong, woven);
   o.tilt = vec2(0);
   o.fuzz = .5;
@@ -205,6 +205,6 @@ float leaves(vec3 pos) {
   float leaf = grain(p * .16).g * .6 + grain(p * .43).a * .4;
   float full = smoothstep(.47, .60, crown) * smoothstep(.40, .58, leaf);
   float twig = smoothstep(.52, .6, crown) * (1. - smoothstep(.015, .06, abs(grain(p * vec2(.07, .16)).r - .5))) * .55;
-  return 1. - mix(twig, full, uSeason) * .86 * uShade;
+  return 1. - mix(twig, full, uSeason) * .68 * uShade;
 }
 `;

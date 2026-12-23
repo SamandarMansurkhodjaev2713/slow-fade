@@ -24,6 +24,8 @@ class Marks {
   private timer = 0;
 
   constructor() {
+    // a page may be left in the middle of a rub
+    addEventListener('pagehide', () => this.flush());
     const saved = read('marks');
     if (!saved) return;
     const [count = '0', close = '', body = ''] = saved.split('|');
@@ -119,10 +121,14 @@ class Marks {
   }
   private save(): void {
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => {
-      write('marks', `${this.count}|${pack(this.close)}|${pack(this.body)}`);
-    }, 500);
+    this.timer = window.setTimeout(this.flush, 500);
   }
+  private readonly flush = (): void => {
+    if (!this.timer) return;
+    clearTimeout(this.timer);
+    this.timer = 0;
+    write('marks', `${this.count}|${pack(this.close)}|${pack(this.body)}`);
+  };
 }
 
 /** Four bits a point, with runs of zeros folded: most of the cloth is untouched. */

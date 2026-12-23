@@ -384,6 +384,10 @@ tbody tr {
   height: 5rem;
 }
 
+.order {
+  min-height: 80svh;
+  align-content: start;
+}
 .order .full {
   width: 100%;
   display: grid;
@@ -578,7 +582,7 @@ tbody tr {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.75rem;
-  align-items: center;
+  align-items: baseline;
   align-self: flex-start;
   padding: 0.4rem 1.2rem;
   background: #f3f5f7;
@@ -607,6 +611,10 @@ tbody tr {
   }
   .lead-in {
     position: static;
+  }
+  .order {
+    min-height: 80svh;
+    align-content: start;
   }
   .order .full {
     grid-template-columns: 1fr;
@@ -645,7 +653,7 @@ tbody tr {
   grid-column: 1 / -1;
   justify-self: stretch;
   height: 4.75rem;
-  margin: calc(var(--head) * -1) -3rem calc(var(--head) - 4.75rem - var(--gap));
+  margin: calc(var(--head) * -1) calc(var(--edge) * -1) calc(var(--head) - 4.75rem - var(--gap));
   background: linear-gradient(var(--lime) 88%, transparent);
   pointer-events: none;
 }

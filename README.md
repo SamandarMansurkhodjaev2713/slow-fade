@@ -29,8 +29,9 @@ Tests need browsers once: `npx playwright install chromium webkit`.
 - `src/content/` all words in English and Russian. `src/pages/` turns them into plain HTML at build
   time, so every page can be read without scripts.
 - `src/gl/` the picture. `denim.glsl.ts` computes the weave thread by thread, `sheet.glsl.ts` is the
-  loom, `garment.ts` and `garment.glsl.ts` the pair itself: eleven thousand points of simulated cloth with every
-  seam, rivet and stitch hung on them, `street.glsl.ts` the wall and the slabs, `bench.glsl.ts` the
+  loom, `garment.ts` and `garment.glsl.ts` the pair
+  itself: forty thousand points of simulated cloth with every seam, rivet and stitch hung on them,
+  opened by `pack.worker.ts`, `street.glsl.ts` the wall and the slabs, `bench.glsl.ts` the
   thread, the label and the hole. No photographs, no bought textures.
 - `src/ui/` menu, language, size, order. `src/state/` marks, size and order in browser storage; all
   of it works with storage switched off.

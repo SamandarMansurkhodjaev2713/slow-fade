@@ -18,7 +18,7 @@ const ready = (page: Page) =>
 test('a pair is chosen, ordered and paid for', async ({ page }) => {
   const seen = errors(page);
   await page.goto('straight.html');
-  await page.getByText('21 oz').click();
+  await page.getByRole('radio', { name: '21 oz' }).check();
   await page.locator('label.size', { hasText: '34' }).first().click();
   await page.locator('[data-add]').click();
   await page.locator('[data-after] a').click();

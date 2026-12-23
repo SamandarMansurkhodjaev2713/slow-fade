@@ -13,6 +13,7 @@ out vec4 outColor;
 uniform sampler2D uSigns, uSigns2; // the number that is coming, and the one it replaces
 uniform vec3 uPaint, uStand;
 uniform float uBlur, uPart, uDim, uSignMix;
+uniform float uCell; // which number the walk has started from; far below zero the pair stands and the numbers change in place
 uniform vec4 uFeet; // where the two hems stand: x and z of one, x and z of the other
 
 const float WALL = -1.15, CURB = 1.7;
@@ -48,10 +49,11 @@ void main() {
     // wall: brushed lime over old plaster, dirt splashed up from the pavement
     vec2 q = vec2(along, vPos.y);
     N = vec3(1, 0, 0);
-    vec4 big = texture(uNoise, q * .11, uBlur), brush = texture(uNoise, q * vec2(.9, .31) + big.xy * .12, uBlur), fine = texture(uNoise, q * 2.7, uBlur);
+    vec4 big = texture(uNoise, q * .11, uBlur), brush = texture(uNoise, q * vec2(.9, .31) + big.xy * .12, uBlur), fine = texture(uNoise, q * 2.7, uBlur), sand = texture(uNoise, q * 11.3, uBlur);
+    float close = exp(-far * .45) * exp(-uBlur * .5);
     float coat = still + (1. - still) * smoothstep(.36, .62, big.r * .55 + brush.g * .45);
-    color = mix(vec3(.58, .605, .64), vec3(.76, .785, .82), coat) * (.94 + .12 * fine.b);
-    N.zy += ((brush.xy - .5) * .16 + (fine.xy - .5) * .16) * exp(-uBlur * .8) * exp(-far * .12);
+    color = mix(vec3(.58, .605, .64), vec3(.76, .785, .82), coat) * (.94 + .12 * fine.b) * (1. + (sand.g - .5) * .16 * close);
+    N.zy += ((brush.xy - .5) * .16 + (fine.xy - .5) * .16) * exp(-uBlur * .5) * exp(-far * .12) + (sand.xy - .5) * .42 * close;
     // where the lime has let go
     float flake = bare(q, big, vPos.y) * (1. - still);
     // the coat has a thickness: its edge catches the sun on one side and drops a line of shade on the other
@@ -59,8 +61,8 @@ void main() {
     float lip = (bare(q + to, texture(uNoise, (q + to) * .11, uBlur), vPos.y) * (1. - still) - flake) * exp(-far * .16) * exp(-uBlur);
     // two coats of plaster under it, the older one is sandier
     float older = smoothstep(.70, .74, big.g * .66 + brush.a * .3);
-    color = mix(color, mix(vec3(.47, .455, .43), vec3(.40, .37, .335), older) * (.76 + .48 * fine.g), flake * .86);
-    color *= 1. + lip * .55;
+    color = mix(color, mix(vec3(.47, .455, .43), vec3(.40, .37, .335), older) * (.70 + .40 * fine.g + .24 * sand.r), flake * .86);
+    color *= 1. + min(lip, 0.) * .62 + max(lip, 0.) * .10;
     // hair cracks, and thin runs where rain finds the same way down every time
     float crack = abs(texture(uNoise, q * vec2(.55, .36) + (fine.xy - .5) * .012 + .31, uBlur).b - .5);
     color *= 1. - .40 * smoothstep(.0045, .0010, crack) * smoothstep(.45, .6, big.b) * (1. - still) * exp(-far * .14);
@@ -71,11 +73,16 @@ void main() {
     float line = smoothstep(.0245, .0235, abs(vPos.y - 1.32 + edge)) * (1. - .5 * smoothstep(.55, .75, fine.a)) * (1. - flake * .7);
     color = mix(color, uPaint * (.85 + .3 * fine.b), line * .93 * (1. - still));
     // months, stencilled every few metres. A new number comes through as the old one wears off
-    float tile = 6.4;
-    float cell = fract(along / tile + .5);
+    // on a walk the next number is four steps further along the same wall
+    float tile = uCell > -5. ? 2.66 : 6.4, at = along / tile + .5, cell = fract(at);
     vec2 s = vec2((.5 - cell) * tile / 2.5 + .5, (vPos.y - .28) / .96);
     if (all(greaterThan(s, vec2(0))) && all(lessThan(s, vec2(1)))) {
       vec2 both = vec2(textureLod(uSigns, s, uBlur).r, textureLod(uSigns2, s, uBlur).r);
+      // a stencil leaves a hard edge: paint has crept under it here and there, and a little dust has settled round it
+      vec2 dust = vec2(textureLod(uSigns, s, 5.).r, textureLod(uSigns2, s, 5.).r);
+      float hard = .05 + .10 * uBlur;
+      both = max(smoothstep(.5 - hard, .5 + hard, both + (sand.r - .5) * .22 + (fine.g - .5) * .16), dust * .10 * smoothstep(.45, .75, sand.b));
+      if (uCell > -5.) both = floor(at) == uCell ? both.gg : floor(at) == uCell + 1. ? both.rr : vec2(0);
       float turn = uSignMix * 1.4 - .2;
       float grown = smoothstep(turn - .18, turn + .18, fine.b * .4 + brush.r * .6);
       float ink = both.r * grown + both.g * (1. - grown);

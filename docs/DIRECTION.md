@@ -16,7 +16,7 @@ shade of the trees thins out as the year goes.
 
 1. Ten centimetres of knee, close enough to count threads. The name is woven, not printed.
 2. The camera moves away along one line. The cloth rolls up and turns out to be the knee of a whole pair.
-3. One pair, two years: day one, the knees, the pocket, the turned-up hem, the back.
+3. One pair, two years. Between two numbers on the wall it takes four steps: day one, the knees, the pocket, the turned-up hem, the back.
 4. The picture is sewn shut. One thread is drawn out to show why the dye fades: only its skin is blue.
 5. The seam is ripped open on a new pair. The legs are taken in and let out in front of you: three cuts.
 6. The camera looks over the waistband. The label inside has your size and a stitch wherever you rubbed.
@@ -32,5 +32,6 @@ are no photographs and no bought textures. The red is used for one thing only, t
 
 - A journal page. There is nothing true to put in it.
 - WebGPU. WebGL 2 draws this scene within its frame budget on every browser that was tested.
-- Meshopt. The pair is a table of simulated points and lists of what hangs on them. Differences
+- Meshopt. The pair is a table of simulated points and lists of what hangs on them. A step was
+  simulated on a coarser cloth; the fine one is hung on it in a worker, fold by fold. Differences
   between neighbours packed with gzip need no decoder and come to well under a megabyte.

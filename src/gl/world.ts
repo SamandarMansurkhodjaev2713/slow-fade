@@ -58,7 +58,14 @@ in vec2 vUv;
 out vec4 outColor;
 void main() {
   vec2 half_ = .5 / vec2(textureSize(uFilm, 0));
-  outColor = texture(uFilm, min(vUv * uShare, uShare - half_));
+  vec2 last = uShare - half_, at = min(vUv * uShare, last);
+  if (uShare.x > .999) { outColor = texture(uFilm, at); return; }
+  // stretched: a curve through sixteen pixels instead of a straight line between four, or every edge turns into stairs
+  vec2 size = vec2(textureSize(uFilm, 0)), p = at * size - .5, c = floor(p) + .5, f = p + .5 - c;
+  vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w12 = w1 + w2;
+  vec2 a = min((c - 1.) / size, last), b = min((c + w2 / w12) / size, last), d = min((c + 2.) / size, last);
+  vec4 sum = texture(uFilm, vec2(b.x, a.y)) * w12.x * w0.y + texture(uFilm, vec2(a.x, b.y)) * w0.x * w12.y + texture(uFilm, b) * w12.x * w12.y + texture(uFilm, vec2(d.x, b.y)) * w3.x * w12.y + texture(uFilm, vec2(b.x, d.y)) * w12.x * w3.y;
+  outColor = clamp(sum / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0., 1.);
 }
 `;
 const VERT_HEAD = `precision highp float;
@@ -69,49 +76,21 @@ in vec3 position;
 `;
 const FRAG_HEAD = 'uniform vec3 cameraPosition;\n';
 
-/** Four independent layers of soft noise that repeat without a seam. */
-function noise(size = 256): DataTexture {
-  const data = new Uint8Array(size * size * 4);
-  let seed = 7;
-  const random = (): number => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  const fade = (t: number): number => t * t * (3 - 2 * t);
-  for (let layer = 0; layer < 4; layer++) {
-    const sum = new Float32Array(size * size);
-    for (const [cells, weight] of [
-      [8, 0.5],
-      [16, 0.27],
-      [32, 0.15],
-      [64, 0.09],
-      [128, 0.06],
-    ] as const) {
-      const grid = Float32Array.from({ length: cells * cells }, random);
-      const step = size / cells;
-      for (let y = 0; y < size; y++) {
-        const [gy, fy] = [Math.floor(y / step), fade((y % step) / step)];
-        for (let x = 0; x < size; x++) {
-          const [gx, fx] = [Math.floor(x / step), fade((x % step) / step)];
-          const [x1, y1] = [(gx + 1) % cells, (gy + 1) % cells];
-          const top = (grid[gy * cells + gx] ?? 0) * (1 - fx) + (grid[gy * cells + x1] ?? 0) * fx;
-          const low = (grid[y1 * cells + gx] ?? 0) * (1 - fx) + (grid[y1 * cells + x1] ?? 0) * fx;
-          sum[y * size + x] = (sum[y * size + x] ?? 0) + (top * (1 - fy) + low * fy) * weight;
-        }
-      }
-    }
-    // spread over the whole byte: thresholds in the shaders then mean the same for every layer
-    let [min, max] = [Infinity, -Infinity];
-    for (const v of sum) [min, max] = [Math.min(min, v), Math.max(max, v)];
-    sum.forEach((v, i) => (data[i * 4 + layer] = ((v - min) / (max - min)) * 255));
-  }
-  const t = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+const NOISE = 256;
+/** A blank sheet until the grain of the world has been worked out on another thread. */
+function noise(): DataTexture {
+  const t = new DataTexture(
+    new Uint8Array(NOISE * NOISE * 4),
+    NOISE,
+    NOISE,
+    RGBAFormat,
+    UnsignedByteType,
+  );
   t.wrapS = t.wrapT = RepeatWrapping;
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 4;
-  t.needsUpdate = true;
   return t;
 }
 const bytes = (data: Uint8Array, w: number, h: number): DataTexture => {
@@ -125,6 +104,8 @@ const bytes = (data: Uint8Array, w: number, h: number): DataTexture => {
 
 export class World {
   readonly renderer: WebGLRenderer;
+  /** Nothing can be drawn before the noise is there. */
+  readonly ready: Promise<void>;
   readonly camera = new PerspectiveCamera(30, 1, 0.01, 90);
   readonly scene = new Scene();
   readonly uniforms = {
@@ -135,6 +116,7 @@ export class World {
     uBounce: { value: new Vector3(0.46, 0.45, 0.44) },
     uSeason: { value: 1 },
     uStroll: { value: 0 },
+    uCell: { value: -9 },
     uTime: { value: 0 },
     uShade: { value: 1 },
     uShadow: { value: null as Texture | null },
@@ -165,7 +147,7 @@ export class World {
   readonly street: Mesh[];
   /** What throws a shadow. The pair puts itself here. */
   readonly shadowScene = new Scene();
-  private readonly shadow: WebGLRenderTarget;
+  readonly shadow: WebGLRenderTarget;
   private readonly film = new WebGLRenderTarget(4, 4, { samples: 4 });
   private readonly print = new Scene();
   private readonly copy: RawShaderMaterial;
@@ -197,6 +179,8 @@ export class World {
     const page = new Mesh(frame, this.copy);
     page.frustumCulled = false;
     this.print.add(page);
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
+    this.ready = this.grain();
     marks.watch(() => {
       this.uniforms.uClose.value.needsUpdate = true;
       this.uniforms.uBody.value.needsUpdate = true;
@@ -209,6 +193,40 @@ export class World {
     this.scene.add(this.sheet);
     this.street = this.buildStreet();
     this.scene.add(...this.street);
+  }
+
+  private grain(): Promise<void> {
+    return new Promise((done) => {
+      const worker = new Worker(new URL('./noise.worker.ts', import.meta.url), { type: 'module' });
+      const end = (): void => {
+        worker.terminate();
+        done();
+      };
+      worker.onmessage = (e: MessageEvent<Uint8Array<ArrayBuffer>>) => {
+        const t = this.uniforms.uNoise.value;
+        t.image = { data: e.data, width: NOISE, height: NOISE };
+        t.needsUpdate = true;
+        this.renderer.initTexture(t);
+        end();
+      };
+      worker.onerror = end;
+      worker.postMessage(NOISE);
+    });
+  }
+  /**
+   * Shaders are built for the buffer they will draw into: asked for with the wrong one, they would be
+   * built a second time in the middle of a frame.
+   */
+  async compile(
+    scene: Object3D,
+    camera: PerspectiveCamera | OrthographicCamera,
+    target: WebGLRenderTarget | null = this.film,
+  ): Promise<void> {
+    const { renderer } = this;
+    renderer.setRenderTarget(target);
+    const built = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await built;
   }
 
   material(
@@ -264,9 +282,25 @@ export class World {
   private readonly bias = new Matrix4().fromArray([
     0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1,
   ]);
-  castShadow(): void {
+  private readonly cast = new Float64Array(11);
+  private skipped = 0;
+  /**
+   * `shape` is whatever else decides how the pair looks to the sun. While nothing of it changes, only
+   * the air moves the legs, by a millimetre or two, and every fourth shadow will do.
+   */
+  castShadow(...shape: readonly number[]): void {
     const { sunCamera, uniforms, renderer, shadow } = this;
-    const { x, z } = uniforms.uStand.value;
+    const { x, y, z } = uniforms.uStand.value;
+    let same = true;
+    [x, y, z, ...uniforms.uSun.value, ...shape].forEach((v, i) => {
+      if (this.cast[i] !== v) same = false;
+      this.cast[i] = v;
+    });
+    if (same && this.skipped++ < 3) {
+      uniforms.uHasShadow.value = 1;
+      return;
+    }
+    this.skipped = 1;
     sunCamera.position.copy(uniforms.uSun.value).multiplyScalar(2.4).add({ x, y: 0.54, z });
     sunCamera.lookAt(x, 0.54, z);
     sunCamera.updateMatrixWorld();
@@ -314,6 +348,35 @@ export class World {
     renderer.setRenderTarget(null);
     target.viewport.set(0, 0, z, w);
     for (const o of hidden) o.visible = false;
+  }
+  /** Until the graphics card has done everything it was asked for: what it builds shows as one long frame otherwise. */
+  settled(): Promise<void> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return new Promise((done) => {
+      const look = (): void => {
+        if (!mark || gl.isContextLost() || gl.clientWaitSync(mark, 0, 0) !== gl.TIMEOUT_EXPIRED) {
+          gl.deleteSync(mark);
+          done();
+        } else setTimeout(look, 12);
+      };
+      look();
+    });
+  }
+  compilePage(): Promise<void> {
+    return this.compile(this.print, this.camera, null);
+  }
+  /** Both ways of putting the buffer on the page, into one pixel that the next frame covers. */
+  warmPage(): void {
+    const { renderer, copy, print, camera } = this;
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, 1, 1);
+    for (const blending of [CustomBlending, NoBlending] as const) {
+      copy.blending = blending;
+      renderer.render(print, camera);
+    }
+    renderer.setScissorTest(false);
   }
   warmShadow(): void {
     this.warm(this.shadowScene, this.sunCamera, this.shadow);

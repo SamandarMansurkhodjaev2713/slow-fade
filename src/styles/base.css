@@ -318,7 +318,7 @@ button {
 }
 .tools {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 1.35rem;
   padding: 0 1.1rem;
   min-height: 2.75rem;
@@ -326,12 +326,16 @@ button {
   box-shadow: 0 1px 4px rgb(6 10 24 / 0.35);
 }
 .lang {
-  display: inline-grid;
-  place-items: center;
   min-width: 2.75rem;
-  min-height: 2.75rem;
+  padding: 0.55rem 0 0.4rem;
   font-weight: 600;
+  text-align: center;
   text-decoration: none;
+}
+@media (hover: hover) {
+  .lang:hover {
+    color: var(--red);
+  }
 }
 #world {
   position: fixed;
@@ -354,6 +358,7 @@ button {
 
 .foot {
   position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: 1fr 1.4fr auto;
   gap: 1.5rem 3rem;
@@ -369,6 +374,7 @@ button {
 .wear {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0.25rem 1.5rem;
 }
 .ask {
@@ -380,6 +386,13 @@ button {
 }
 
 @media (max-width: 860px) {
+  /* a small screen belongs to the cloth: the labels are tucked in on the way down, and come out on the way up */
+  .top {
+    transition: translate 0.28s var(--cloth);
+  }
+  .tucked .top:not(:focus-within) {
+    translate: 0 -110%;
+  }
   html {
     font-size: 1.0625rem;
   }

@@ -91,18 +91,18 @@ export class Signs {
     const made = this.plates.get(months);
     if (made) return made;
     const canvas = document.createElement('canvas');
-    const [width, height] = ([canvas.width, canvas.height] = [664, 256]);
+    const [width, height] = ([canvas.width, canvas.height] = [1328, 512]);
     const g = canvas.getContext('2d');
     if (g) {
       g.fillStyle = '#000';
       g.fillRect(0, 0, width, height);
       g.fillStyle = '#fff';
       g.textAlign = 'center';
-      g.font = `800 313px ${FACE}`;
+      g.font = `800 626px ${FACE}`;
       if (months >= 0) g.fillText(String(months), width / 2, height * 0.93);
       // stencil bridges: without them the middle of a nought would fall out of the plate
       g.fillStyle = '#000';
-      g.fillRect(0, height * 0.47, width, 9);
+      g.fillRect(0, height * 0.47, width, 18);
     }
     const t = texture(canvas);
     this.plates.set(months, t);

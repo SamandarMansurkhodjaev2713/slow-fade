@@ -1,12 +1,39 @@
-/** The pair hangs on a table of points: the first half holds places and open sky, the second normals. */
+/**
+ * The pair hangs on tables of points: the first half holds places and open sky, the second normals and
+ * wear. Two tables and a share between them turn one cut into another; a third one lays the knee flat.
+ */
 const ON = /* glsl */ `
-uniform sampler2D uPoints;
+uniform sampler2D uFrom, uTo, uLaid, uStepA, uStepB;
 uniform int uRows;
-uniform float uYaw;
-uniform vec3 uStand;
+uniform float uYaw, uMorph, uFlat, uStep, uStepMix;
+uniform vec3 uStand, uSheet;
 uniform float uTime, uRoll;
 const int ACROSS = 128;
-vec4 cell(uint i, int row) { int k = int(i); return texelFetch(uPoints, ivec2(k % ACROSS, k / ACROSS + row), 0); }
+struct Cloth { vec3 p, n; float open; vec2 wear; };
+vec2 wear(float w) { return vec2(floor(w) / 255., fract(w) * 1.0039); }
+Cloth cloth(uint i) {
+  ivec2 at = ivec2(int(i) % ACROSS, int(i) / ACROSS), up = at + ivec2(0, uRows);
+  vec4 p = texelFetch(uFrom, at, 0), n = texelFetch(uFrom, up, 0);
+  vec2 w = wear(n.w);
+  if (uMorph > 0.) {
+    vec4 q = texelFetch(uTo, up, 0);
+    p = mix(p, texelFetch(uTo, at, 0), uMorph);
+    n.xyz = mix(n.xyz, q.xyz, uMorph);
+    w = mix(w, wear(q.w), uMorph);
+  }
+  if (uStep > 0.) {
+    vec4 q = mix(texelFetch(uStepA, at, 0), texelFetch(uStepB, at, 0), uStepMix);
+    p = mix(p, q, uStep);
+    n.xyz = mix(n.xyz, mix(texelFetch(uStepA, up, 0).xyz, texelFetch(uStepB, up, 0).xyz, uStepMix), uStep);
+  }
+  if (uFlat > 0.) {
+    vec4 k = texelFetch(uLaid, at, 0);
+    float f = k.z * uFlat;
+    p.xyz = mix(p.xyz, uSheet + vec3(k.xy, 0.), f);
+    n.xyz = mix(n.xyz, vec3(0., 0., 1.), f);
+  }
+  return Cloth(p.xyz, n.xyz, p.w, w);
+}
 vec3 turn(vec3 v) { float c = cos(uYaw), s = sin(uYaw); return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 // a street is never quite still: the legs give a few millimetres to the air, the waist and the hem do not
 vec3 street(vec3 p) {
@@ -20,10 +47,10 @@ void send(vec3 p) { gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }
 struct Floor { vec3 o, t, b, n; float open; };
 Floor floor_(uvec3 on, vec2 share) {
   vec3 w = vec3(1. - share.x - share.y, share);
-  vec4 a = cell(on.x, 0), b = cell(on.y, 0), c = cell(on.z, 0), o = a * w.x + b * w.y + c * w.z;
-  vec3 n = normalize(cell(on.x, uRows).xyz * w.x + cell(on.y, uRows).xyz * w.y + cell(on.z, uRows).xyz * w.z);
-  vec3 t = b.xyz - a.xyz; t = normalize(t - n * dot(t, n));
-  return Floor(o.xyz, t, cross(n, t), n, o.w);
+  Cloth a = cloth(on.x), b = cloth(on.y), c = cloth(on.z);
+  vec3 n = normalize(a.n * w.x + b.n * w.y + c.n * w.z), t = b.p - a.p;
+  t = normalize(t - n * dot(t, n));
+  return Floor(a.p * w.x + b.p * w.y + c.p * w.z, t, cross(n, t), n, a.open * w.x + b.open * w.y + c.open * w.z);
 }
 `;
 
@@ -36,11 +63,10 @@ out vec2 vFlat;
 out float vOpen;
 flat out int vPiece;
 void main() {
-  vec4 p = cell(point, 0);
-  vPos = street(p.xyz);
-  vec4 n = cell(point, uRows);
-  vNormal = turn(n.xyz);
-  vOpen = p.w; vFade = vec3(floor(n.w) / 255., fract(n.w) * 1.0039, 0.); vFlat = flat2; vPiece = int(piece);
+  Cloth c = cloth(point);
+  vPos = street(c.p);
+  vNormal = turn(c.n);
+  vOpen = c.open; vFade = vec3(c.wear, 0.); vFlat = flat2; vPiece = int(piece);
   send(vPos);
 }
 `;
@@ -114,13 +140,14 @@ float worn(vec2 q, vec3 fade, float edge, float years) {
   float rub = fade.x, fold = fade.y * 2. - 1.;
   // dye goes in flecks along the twill line, broken by single threads
   vec2 d = vec2(q.x * .555 + q.y * .832, q.x * .832 - q.y * .555);
-  vec4 cloud = grain(q * 3.25), wide = grain(q * vec2(1.8, 1.1)), ends = grain(vec2(q.x * 96., q.y * 11.)), fleck = grain(vec2(d.x * 22., d.y * 88.));
-  float fine = (ends.r - .5) * .42 + (fleck.g - .5) * .50, drift = (cloud.b - .5) * .34 + (wide.a - .5) * .46;
+  vec4 cloud = grain(q * 3.25), wide = grain(q * vec2(1.8, 1.1)), ends = grain(vec2(q.x * 120., q.y * 34.)), fleck = grain(vec2(d.x * 17., d.y * 96.)), slant = grain(vec2(d.x * 5., d.y * 38.) + .37);
+  float fine = (ends.r - .5) * .18 + (fleck.g - .5) * .44 + (slant.a - .5) * .13, drift = (cloud.b - .5) * .34 + (wide.a - .5) * .46;
   // hollows keep their blue, ridges lose it, and single threads tear the edge between the two
   float w = (.085 + .58 * rub) * (1. + .34 * min(fold, 0.) + drift);
   w += .27 * max(fold, 0.) * (.5 + .7 * rub) * (1. + 1.1 * fine);
   w *= 1. + .75 * fine;
-  return max(0., (w + .27 * edge) * years) + .012;
+  // what is rubbed most gives in first: a knee is pale in half a year, a yoke is not in two
+  return max(0., (w + .27 * edge) * pow(max(years, 1e-4), mix(1.08, .56, smoothstep(.1, .75, rub)))) + .012;
 }
 // what a body and a wash press into the cloth: soft dents that no mesh is fine enough for
 vec2 dents(vec2 q) { return (grain(q * 6.).rg - .5) * .07 + (grain(q * 23. + .3).ba - .5) * .025; }
@@ -158,18 +185,31 @@ void main() {
     : vec2((vFlat.x - uYoke.x) / uYoke.z, uReliefCut.y + (vFlat.y - uYoke.y) / uYoke.w * uReliefCut.z);
   vec2 steep = (vec2(texture(uRelief, vec2(r.x * .5, r.y)).r, texture(uRelief, vec2(r.x * .5 + .5, r.y)).r) - .5) * 2.;
 
-  float w = worn(q, vFade, 0., uYears);
+  vec3 rubbed = vFade;
   vec2 press = vec2(0);
+  float edges = 0.;
   if (vPiece == 1 && vFlat.y > uRise - .29 && vFlat.y < uRise - .08 && uYears > .1) {
-    // what lies in the pocket draws itself from inside
+    // what lies in the pocket draws itself from inside. A phone is flat and hard: the cloth over it is
+    // ironed smooth, and loses its dye along the edges and most of all at the corners
     vec2 at = vec2(.094 - vFlat.x, vFlat.y - uRise);
-    const float e = .0014;
-    float h = carried(at);
-    press = vec2(h - carried(at + vec2(e, 0)), h - carried(at + vec2(0, e))) / e;
-    float grown = smoothstep(.12, .5, uYears), line = clamp(length(press) * .6, 0., 1.);
-    vec4 g = grain(q * 11.), t = grain(vec2(q.x * 60., q.y * 9.));
-    w += grown * (line * .30 * smoothstep(.25, .7, g.r) * (.6 + .8 * t.g) + h * 13.);
-    press = press * vec2(-1., 1.) * grown * .8;
+    const float e = .0010;
+    vec3 d = carried(at);
+    float h = bulge(at), grown = smoothstep(.22, .85, uYears), flat_ = smoothstep(.004, -.006, d.x) * grown;
+    press = vec2(h - bulge(at + vec2(e, 0)), h - bulge(at + vec2(0, e))) / e * vec2(-1., 1.) * grown * .55;
+    vec2 c = abs(mat2(.993, .118, -.118, .993) * (at - vec2(-.012, -.182))) / vec2(.0355, .0725);
+    float corner = smoothstep(1.15, 1.95, c.x + c.y);
+    // soft towards the middle, short towards the outside, and never the same strength all the way round
+    vec3 line = smoothstep(vec3(.0062, .0026, .0034), vec3(0.), abs(d + vec3(.0026, .0006, .0010)));
+    line *= line * (.35 + 1.0 * smoothstep(.34, .66, grain(at * 5.3).b));
+    edges = grown * (line.x * (.15 + .26 * corner) + flat_ * .055 + line.y * .24 + line.z * .10);
+    rubbed.xy = mix(rubbed.xy, vec2(.42, .5), flat_ * .8);
+    steep *= 1. - flat_ * .85;
+  }
+  float w = worn(q, rubbed, 0., uYears);
+  if (edges > 0.) {
+    // the same twill breaks this line as any other
+    vec2 t = vec2(q.x * .555 + q.y * .832, q.x * .832 - q.y * .555);
+    w += edges * (.45 + 1.1 * smoothstep(.30, .72, grain(vec2(t.x * 17., t.y * 96.)).g * .7 + grain(q * 60.).b * .3));
   }
   // where the visitor has rubbed the first screen
   vec2 k = q - uKnee;
@@ -188,7 +228,7 @@ void main() {
   c.color = mix(c.color, indigo(0.) * .55, halo * .86);
   c.tilt *= 1. - halo * .6;
   c.tilt += dents(q) * uRoll;
-  N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll * .8);
+  N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll * mix(1.35, .8, min(1., uYears * 1.6)));
   float open = mix(1., vOpen, uRoll);
   outColor = vec4(develop(lift(cotton(vPos, N, V, c.color, c.fuzz, sqrt(open)) * (.35 + .65 * open), uRoll) * uDim), 1.);
 }

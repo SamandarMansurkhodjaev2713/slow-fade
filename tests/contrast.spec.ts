@@ -14,7 +14,7 @@ async function worst(page: Page): Promise<string[]> {
       if (
         !node.nodeValue?.trim() ||
         !el ||
-        el.closest('h1, .patch, dialog, noscript, script, .foot')
+        el.closest('h1, .month, .patch, dialog, noscript, script, .foot')
       )
         continue;
       let shown = 1;
