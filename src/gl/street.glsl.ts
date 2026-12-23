@@ -13,7 +13,7 @@ out vec4 outColor;
 uniform sampler2D uSigns, uSigns2; // the number that is coming, and the one it replaces
 uniform vec3 uPaint, uStand;
 uniform float uBlur, uPart, uDim, uSignMix;
-uniform vec4 uFoot; // where a leg stands in the picture, and whether it does
+uniform vec4 uFeet; // where the two hems stand: x and z of one, x and z of the other
 
 const float WALL = -1.15, CURB = 1.7;
 
@@ -162,12 +162,10 @@ void main() {
   if (direct > 0.) direct *= mix(shaded(vPos, N) * leaves(vPos), 1., still);
   // the pair keeps the sky off the ground right under it
   float under = uPart > .5 && uPart < 1.5 ? 1. - .5 * exp(-dot(vPos.xz - uStand.xz, vPos.xz - uStand.xz) * 7.) : 1.;
-  if (uFoot.w > 0. && uPart > .5 && uPart < 1.5) {
-    vec2 d = vPos.xz - uFoot.xz;
-    // under the turned-up hem the light goes out, and the shade trails away from the sun
-    under *= 1. - uFoot.w * (.82 * exp(-dot(d, d) * 150.) + .30 * exp(-dot(d, d) * 26.));
-    vec2 back = -normalize(uSun.xz); float run = dot(d, back), wide = abs(dot(d, vec2(back.y, -back.x)));
-    direct *= 1. - uFoot.w * step(0., run) * smoothstep(.092 + run * .05, .070 - run * .02, wide);
+  if (uPart > .5 && uPart < 1.5) {
+    // right under a hem no sky gets in at all
+    vec2 a = vPos.xz - uFeet.xy, b = vPos.xz - uFeet.zw;
+    under *= (1. - .72 * exp(-dot(a, a) * 170.)) * (1. - .72 * exp(-dot(b, b) * 170.)) * (1. - .28 * exp(-dot(a, a) * 26.)) * (1. - .28 * exp(-dot(b, b) * 26.));
   }
   vec3 lit = uSunColor * direct + (uSky * (.55 + .45 * N.y) + uBounce * .5 * max(0., .4 - N.y * .4)) * open * under;
   if (uPart > .5 && uPart < 1.5) lit += uSunColor * .10 * exp(-max(0., vPos.x - WALL) * 1.6);

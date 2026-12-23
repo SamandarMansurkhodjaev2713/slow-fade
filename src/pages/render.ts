@@ -109,6 +109,7 @@ ${t.walk.stops
   )
   .join('')}
 </section>
+<section class="stop why" id="why" data-at="why"><div class="words tape"><h2>${t.why.title}</h2><p>${t.why.text}</p><p><a class="line" href="${link('mill')}">${t.why.link}</a></p></div>${still('thread', t.why.alt)}</section>
 <section class="cuts" id="cuts" aria-label="${t.cuts.title}">
 ${CUT_NAMES.map(
   (
@@ -117,7 +118,6 @@ ${CUT_NAMES.map(
 <p class="price">${t.cuts.from(CUTS[k].price)}</p>${patch(link(k), t.cuts.look[k])}</div>${still(k, t.cuts.alts[k])}</article>`,
 ).join('')}
 </section>
-<section class="stop why" id="why" data-at="why"><div class="words tape"><h2>${t.why.title}</h2><p>${t.why.text}</p><p><a class="line" href="${link('mill')}">${t.why.link}</a></p></div>${still('thread', t.why.alt)}</section>
 <section class="stop inside" id="inside" data-at="label"><div class="words tape"><h2>${t.label.title}</h2><p data-label-text data-none="${t.label.none}">${t.label.text}</p>
 <fieldset><legend>${t.label.waist}</legend><div class="sizes">${options('w', WAISTS, 32)}</div></fieldset>
 <fieldset><legend>${t.label.leg}</legend><div class="sizes">${options('l', LEGS, 32)}</div></fieldset>

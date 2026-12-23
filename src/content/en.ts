@@ -27,8 +27,8 @@ export const en = {
     order: 'Your order',
     soundOn: 'Sound is on',
     soundOff: 'Sound is off',
-    walkOn: 'Stop walking',
-    walkOff: 'Keep walking',
+    walkOn: 'Hold still',
+    walkOff: 'Let it move',
   },
   hero: {
     lead: 'Raw denim. It fades where you live in it.',
@@ -40,7 +40,7 @@ export const en = {
   walk: {
     title: 'Two years on foot',
     unit: (n: number): string => (n === 1 ? 'month' : 'months'),
-    alt: 'A walk along a white wall, seen up close: a seam, a knee, a pocket, a turned-up hem, a thigh. As you scroll, two years of wear appear on the denim.',
+    alt: 'One pair of jeans by a white wall: whole on the first day, then the knees, the pocket, the turned-up hem and the back. As you scroll, two years of wear appear on the denim.',
     stops: [
       {
         months: 0,
@@ -80,9 +80,9 @@ export const en = {
     from: (p: number): string => `from €${p}`,
     look: { straight: 'Try Straight', taper: 'Try Taper', wide: 'Try Wide' },
     alts: {
-      straight: 'The shadow of straight jeans walks along a white wall',
-      taper: 'The shadow of tapered jeans walks along a white wall',
-      wide: 'The shadow of wide jeans walks along a white wall',
+      straight: 'Straight raw jeans standing by a white wall, seen from the front',
+      taper: 'Tapered raw jeans by a white wall, seen from behind',
+      wide: 'Wide raw jeans by a white wall, turned three quarters',
     },
   },
   why: {

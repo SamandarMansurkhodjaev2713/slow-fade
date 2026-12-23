@@ -38,12 +38,18 @@ import {
 import { BODY_H, BODY_W, CLOSE, marks } from '../state/marks';
 import { COMMON, DENIM, LIGHT } from './denim.glsl';
 import { COTTON, WEAR } from './jeans.glsl';
-import { FULL_VERT } from './leg.glsl';
 import { SHEET_FRAG, SHEET_VERT } from './sheet.glsl';
 import { STREET_FRAG, STREET_VERT } from './street.glsl';
 
 const SHADOW = 1024;
 
+const FULL_VERT = `precision highp float;
+out vec2 vUv;
+void main() {
+  vUv = vec2(gl_VertexID == 1 ? 2. : 0., gl_VertexID == 2 ? 2. : 0.);
+  gl_Position = vec4(vUv * 2. - 1., 0., 1.);
+}
+`;
 const shader = (parts: readonly string[]): string => `precision highp float;\n${parts.join('\n')}`;
 const COPY_FRAG = `precision highp float;
 uniform sampler2D uFilm;
@@ -124,7 +130,7 @@ export class World {
   readonly uniforms = {
     uNoise: { value: noise() as Texture },
     uSun: { value: new Vector3(0.8, 0.24, 0.55).normalize() },
-    uSunColor: { value: new Vector3(1.3, 1.2, 1.08) },
+    uSunColor: { value: new Vector3(1.7, 1.54, 1.34) },
     uSky: { value: new Vector3(0.27, 0.335, 0.46) },
     uBounce: { value: new Vector3(0.46, 0.45, 0.44) },
     uSeason: { value: 1 },
@@ -137,12 +143,13 @@ export class World {
     uClose: { value: bytes(marks.close, CLOSE, CLOSE) as Texture },
     uBody: { value: bytes(marks.body, BODY_W * 2, BODY_H) as Texture },
     uYears: { value: 0 },
-    uKnee: { value: new Vector2(-0.033, -0.53) },
+    uKnee: { value: new Vector2(0.2937, -0.32) },
     uWords: { value: null as Texture | null },
     uDim: { value: 1 },
     uLoom: { value: new Vector3(1, 1, 0) },
     uReed: { value: new Vector3(1, 0, 0) },
-    uCentre: { value: new Vector3(0.09, 0.5, 0.09) },
+    uCentre: { value: new Vector3(0.0715, 0.472, 0.1413) },
+    uRoll: { value: 0 },
     uSigns: { value: null as Texture | null },
     uSigns2: { value: null as Texture | null },
     uSignMix: { value: 0 },
@@ -151,7 +158,7 @@ export class World {
     uPaint: { value: new Color().setHex(0xb3140f, NoColorSpace) },
     uBlur: { value: 0 },
     uStand: { value: new Vector3() },
-    uFoot: { value: new Vector4() },
+    uFeet: { value: new Vector4() },
   };
   readonly sheet: Mesh;
   readonly street: Mesh[];
@@ -161,7 +168,7 @@ export class World {
   private readonly film = new WebGLRenderTarget(4, 4, { samples: 2 });
   private readonly print = new Scene();
   private readonly copy: RawShaderMaterial;
-  private readonly sunCamera = new OrthographicCamera(-0.62, 0.62, 0.68, -0.68, 0.1, 5);
+  private readonly sunCamera = new OrthographicCamera(-0.66, 0.66, 0.66, -0.66, 0.1, 5);
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({

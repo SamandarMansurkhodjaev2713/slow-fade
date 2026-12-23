@@ -1,21 +1,4 @@
-/** The pair follows one texture of points, written once a frame by the walk. */
-export const PAIR_VERT = /* glsl */ `
-uniform sampler2D uPlace;
-uniform vec3 uStand;
-const int ACROSS = 160;
-void main() {
-  vec3 p = texelFetch(uPlace, ivec2(gl_VertexID % ACROSS, gl_VertexID / ACROSS), 0).xyz + uStand;
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-}
-`;
-
-export const SHADOW_FRAG = /* glsl */ `
-precision highp float;
-out vec4 c;
-void main() { c = vec4(1); }
-`;
-
-/** What years do to a place on the cloth, from what the simulation measured there. */
+/** What a visitor and a pocket leave on the cloth. */
 export const WEAR = /* glsl */ `
 uniform sampler2D uClose, uBody;
 uniform float uYears;
@@ -23,7 +6,7 @@ uniform vec2 uKnee;
 const float CLOSE_SIZE = .1, WORDS = .1;
 
 float box(vec2 p, vec2 b, float r) { vec2 d = abs(p) - b + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
-// height of what lies in the pocket, in metres: a phone, a key, a coin. Column 15 is the middle of the front
+// height of what lies in the pocket, in metres: a phone, a key, a coin. Counted from the top of the front
 float carried(vec2 q) {
   vec2 a = q - vec2(-.012, -.185);
   a = mat2(.985, .17, -.17, .985) * a;
@@ -41,7 +24,7 @@ float carried(vec2 q) {
 export const COTTON = /* glsl */ `
 vec3 cotton(vec3 pos, vec3 N, vec3 V, vec3 color, float fuzz, float open) {
   float nl = dot(N, uSun);
-  float direct = max((nl + .12) / 1.12, 0.);
+  float direct = max((nl + .06) / 1.06, 0.);
   if (direct > 0.) direct *= shaded(pos, N) * leaves(pos);
   float up = .5 + .5 * N.y;
   vec3 around = uSky * (.35 + .65 * up) + uBounce * (.55 * max(0., -N.x) + .35 * (1. - up));

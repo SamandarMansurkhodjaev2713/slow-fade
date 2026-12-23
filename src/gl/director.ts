@@ -1,68 +1,70 @@
 import { MathUtils, Vector3 } from 'three';
-import { mix, smooth } from '../motion/ease';
-import type { Leg } from './leg';
-import { type Shot, SPOTS } from './shots';
+import { mix, smooth, span } from '../motion/ease';
+import type { Garment, Spot } from './garment';
+import type { Hold, Shot } from './shots';
 import type { World } from './world';
 
-/** Middle of the shadow the pair throws on the wall. */
-const SHADOW = new Vector3(-1.15, 0.5, -1.44);
+const RAD = Math.PI / 180;
+const log = (a: number, b: number, t: number): number => Math.exp(mix(Math.log(a), Math.log(b), t));
 
-/** Moves the camera between set-ups round the leg, never through it. */
+const isSpot = (hold: Hold): hold is Spot => Array.isArray(hold);
+
+/** Turns the pair, the sun and the camera from one set-up to the next. */
 export class Director {
   private readonly a = new Vector3();
   private readonly b = new Vector3();
-  private readonly ea = new Vector3();
-  private readonly eb = new Vector3();
 
   constructor(
     private readonly world: World,
-    private readonly leg: Leg,
+    private readonly pair: Garment,
   ) {}
 
-  /** The street stays put: the camera only grips what is close. */
-  held(shot: Shot, out: Vector3): Vector3 {
-    if (shot.hold === 'wall') return out.copy(SHADOW);
-    const [angle, v] = SPOTS[shot.hold];
-    return this.leg.point(angle, v, shot.grip, out);
+  held(hold: Hold, out: Vector3): Vector3 {
+    return isSpot(hold) ? this.pair.where(hold, out) : this.pair.place(out.set(...hold.at));
+  }
+  /** Low and from the side: noon would iron the folds flat. */
+  sun(from: Shot, to: Shot, t: number): void {
+    const [a, h] = [mix(from.sun[0], to.sun[0], t) * RAD, mix(from.sun[1], to.sun[1], t) * RAD];
+    this.world.uniforms.uSun.value.set(
+      Math.sin(a) * Math.cos(h),
+      Math.sin(h),
+      Math.cos(a) * Math.cos(h),
+    );
   }
 
   frame(from: Shot, to: Shot, t: number, room: number): void {
-    const { a, b, ea, eb } = this;
-    const { camera } = this.world;
+    const { a, b } = this;
     const k = smooth(t);
-    this.held(from, a);
-    this.held(to, b);
-    ea.copy(from.eye);
-    eb.copy(to.eye);
-    const [r0, r1] = [
-      Math.hypot(ea.x, ea.z) * (from.hold === 'wall' ? room : 1),
-      Math.hypot(eb.x, eb.z) * (to.hold === 'wall' ? room : 1),
-    ];
-    const a0 = Math.atan2(ea.x, ea.z);
-    let turn = Math.atan2(eb.x, eb.z) - a0;
-    turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
-    const angle = a0 + turn * k;
-    // distance changes in proportion, the way an eye judges it; between two close-ups it steps back
-    const away = Math.sin(Math.PI * k) * (from.hold !== to.hold && r0 < 1.6 && r1 < 1.6 ? 0.22 : 0);
-    const r = Math.exp(mix(Math.log(r0), Math.log(r1), k)) + away;
+    this.pair.uniforms.uYaw.value = mix(from.yaw, to.yaw, k) * RAD;
+    this.held(from.hold, a);
+    this.held(to.hold, b);
     a.lerp(b, k);
-    b.copy(from.look).lerp(to.look, k).add(a);
-    camera.position.set(
-      a.x + Math.sin(angle) * r,
-      Math.max(0.05, a.y + mix(ea.y, eb.y, k)),
-      a.z + Math.cos(angle) * r,
-    );
-    // the wall is a metre from the leg, and the lens may not pass through it
-    camera.position.x = Math.max(-1.0, camera.position.x);
-    camera.lookAt(b);
+    this.sun(from, to, k);
+    // distance changes in proportion, the way an eye judges it; between two close-ups it steps back
+    const near = Math.max(from.far, to.far) < 1.2 ? 0.45 : 0;
+    const far = (s: Shot): number => s.far * (s.far > 1.5 ? room : 1);
+    const r = log(far(from), far(to), k) + near * Math.sin(Math.PI * k);
+    this.stand(a, mix(from.angle, to.angle, k), mix(from.rise, to.rise, k), r);
     this.lens(
       mix(from.fov, to.fov, k),
       mix(from.shift[0], to.shift[0], k),
       mix(from.shift[1], to.shift[1], k),
       r,
     );
-    this.world.uniforms.uBlur.value =
-      mix(from.blur, to.blur, k) * (1 - Math.sin(Math.PI * k) * 0.4);
+    this.world.uniforms.uBlur.value = mix(from.blur, to.blur, k);
+    this.world.uniforms.uShade.value = mix(0.3, 1, smooth(span(r, 0.8, 2.2)));
+  }
+  /** Looks at a point from an angle, a height and a distance. */
+  stand(at: Vector3, angle: number, rise: number, r: number): void {
+    const { camera } = this.world;
+    const [y, p] = [angle * RAD, rise * RAD];
+    camera.position.set(
+      // the wall is a metre from the pair, and the lens may not pass through it
+      Math.max(-1, at.x + Math.sin(y) * Math.cos(p) * r),
+      Math.max(0.05, at.y + Math.sin(p) * r),
+      at.z + Math.cos(y) * Math.cos(p) * r,
+    );
+    camera.lookAt(at);
   }
   lens(fov: number, right: number, up: number, distance: number): void {
     const { camera } = this.world;

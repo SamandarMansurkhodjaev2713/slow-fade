@@ -1,13 +1,27 @@
-import type { CanvasTexture } from 'three';
+import {
+  type CanvasTexture,
+  Mesh,
+  PlaneGeometry,
+  type RawShaderMaterial,
+  Vector2,
+  Vector3,
+} from 'three';
 import { words } from '../content';
 import { BODY_H, BODY_W, marks } from '../state/marks';
 import { getSize } from '../state/size';
+import { COMMON, DENIM, LIGHT } from './denim.glsl';
+import type { Garment } from './garment';
+import { COTTON } from './jeans.glsl';
+import { LABEL_FRAG, LABEL_VERT } from './label.glsl';
 import { FACE, texture } from './print';
+import type { World } from './world';
 
-const W = 1024;
-const H = 768;
+const W = 768;
+const H = 960;
 const INK = '#17254f';
 const RED = '#a81611';
+/** Width and height of the satin, metres. */
+const SIZE = [0.066, 0.0825] as const;
 
 /** Half of a pair laid flat, seen from the front: metres from the middle and down from the waist. */
 const EDGE = [
@@ -22,16 +36,32 @@ const EDGE = [
 ] as const;
 
 /**
- * The label is embroidered again each time it is seen: the outline of the pair, front and back,
- * and a stitch wherever this visitor has rubbed.
+ * The satin label inside the waistband. It is embroidered again each time something changes: the
+ * size, the outline of the pair front and back, and a stitch wherever this visitor has rubbed.
  */
 export class Label {
   private readonly canvas = document.createElement('canvas');
   readonly texture: CanvasTexture;
-  constructor() {
+  readonly mesh: Mesh;
+  constructor(world: World, pair: Garment) {
     this.canvas.width = W;
     this.canvas.height = H;
     this.texture = texture(this.canvas);
+    const material: RawShaderMaterial = world.material(
+      LABEL_VERT,
+      [COMMON, DENIM, LIGHT, COTTON, LABEL_FRAG],
+      {
+        uYaw: pair.uniforms.uYaw,
+        uLabelMap: { value: this.texture },
+        uAt: { value: new Vector3(-0.0005, 0.985, -0.1085) },
+        uSize: { value: new Vector2(...SIZE) },
+      },
+    );
+    this.mesh = new Mesh(new PlaneGeometry(1, 1, 10, 16), material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -1;
+    this.mesh.visible = false;
+    world.scene.add(this.mesh);
   }
   embroider(): void {
     const g = this.canvas.getContext('2d');
@@ -40,31 +70,32 @@ export class Label {
     g.fillStyle = '#eceef0';
     g.fillRect(0, 0, W, H);
     g.fillStyle = RED;
-    g.fillRect(0, 0, 15, H);
+    g.fillRect(0, 0, 13, H);
     g.fillStyle = INK;
     g.textBaseline = 'alphabetic';
     g.textAlign = 'left';
-    g.font = `800 128px ${FACE}`;
-    g.fillText('Slow', 68, 170);
-    g.fillText('Fade', 68, 282);
+    g.font = `800 118px ${FACE}`;
+    g.fillText('Slow Fade', 56, 158);
     const { waist, leg } = getSize();
-    g.font = `800 104px ${FACE}`;
-    g.fillText(`${waist} × ${leg}`, 68, 610);
+    g.textAlign = 'right';
+    g.font = `800 96px ${FACE}`;
+    g.fillText(`${waist} × ${leg}`, W - 56, H - 128);
+    g.textAlign = 'left';
     g.font = `600 37px ${FACE}`;
-    if (marks.count) g.fillText(t.label.strokes(marks.count), 68, 440);
-    g.fillText(t.label.cloth, 68, 676);
-    this.pair(g, 640, 1);
-    this.pair(g, 862, -1);
+    if (marks.count) g.fillText(t.label.strokes(marks.count), 56, H - 132);
+    g.fillText(t.label.cloth, 56, H - 62);
+    this.pair(g, 212, 1);
+    this.pair(g, 556, -1);
     this.texture.needsUpdate = true;
   }
   private pair(g: CanvasRenderingContext2D, cx: number, front: 1 | -1): void {
-    const s = 600 / 0.985;
-    const [sx, top] = [s * 0.68, 86];
+    const s = 520 / 0.985;
+    const [sx, top] = [s * 1.02, 216];
     g.strokeStyle = INK;
     g.lineWidth = 6;
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    g.setLineDash([13, 8]);
+    g.setLineDash([13, 9]);
     for (const side of [1, -1]) {
       g.beginPath();
       g.moveTo(cx, top);
@@ -72,17 +103,14 @@ export class Label {
       g.stroke();
     }
     // waistband, and then what tells the front from the back
-    const [wx, y] = [0.205 * sx, (v: number): number => top + v * s];
+    const y = (v: number): number => top + v * s;
     const line = (...p: readonly (readonly [number, number])[]): void => {
       g.beginPath();
       p.forEach(([a, b]) => g.lineTo(cx + a * sx, y(b)));
       g.stroke();
     };
     g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(cx - wx, top);
-    g.lineTo(cx + wx, top);
-    g.stroke();
+    line([-0.205, 0], [0.205, 0]);
     line([-0.213, 0.045], [0.213, 0.045]);
     for (const m of [1, -1])
       if (front > 0) line([m * 0.12, 0.045], [m * 0.15, 0.11], [m * 0.236, 0.14]);

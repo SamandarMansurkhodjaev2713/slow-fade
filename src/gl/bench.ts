@@ -1,6 +1,5 @@
 import {
   BufferAttribute,
-  type CanvasTexture,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Matrix4,
@@ -11,9 +10,8 @@ import {
   Scene,
   type Texture,
   Vector3,
-  Vector4,
 } from 'three';
-import { SHEET_TURN, SHEET_TURN_FRAG, YARN_FRAG, YARN_VERT } from './bench.glsl';
+import { BENCH_FRAG, BENCH_VERT, YARN_FRAG, YARN_VERT } from './bench.glsl';
 import { COMMON, DENIM, LIGHT } from './denim.glsl';
 import { COTTON, WEAR } from './jeans.glsl';
 import type { World } from './world';
@@ -62,12 +60,9 @@ export class Bench {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(FOV, 1, 0.005, 3);
   readonly uniforms = {
-    uFold: { value: new Vector4(1, 0.008, 0, 1) },
     uView: { value: new Vector3(0.1, 0.05, 2) },
     uHole: { value: 0 },
     uDarn: { value: null as Texture | null },
-    uLabel: { value: new Vector4(0, 0.1, 0.045, 0.03) },
-    uLabelMap: { value: null as Texture | null },
     uYarn: { value: new Vector3(0.5, 0, 0.5) },
     uYarnAt: { value: new Matrix4() },
     uDips: { value: 12 },
@@ -83,13 +78,13 @@ export class Bench {
     fibres = 230,
   ) {
     const cloth = world.material(
-      SHEET_TURN,
-      [COMMON, DENIM, LIGHT, WEAR, COTTON, SHEET_TURN_FRAG],
+      BENCH_VERT,
+      [COMMON, DENIM, LIGHT, WEAR, COTTON, BENCH_FRAG],
       this.uniforms,
     );
     cloth.transparent = true;
     cloth.premultipliedAlpha = true;
-    this.sheet = new Mesh(new PlaneGeometry(1.1, 0.7, 8, 220), cloth);
+    this.sheet = new Mesh(new PlaneGeometry(1.1, 0.7), cloth);
     this.yarn = new Mesh(
       yarn(fibres),
       world.material(YARN_VERT, [COMMON, DENIM, LIGHT, COTTON, YARN_FRAG], this.uniforms),
@@ -100,9 +95,6 @@ export class Bench {
   }
   get materials(): RawShaderMaterial[] {
     return [this.sheet, this.yarn].map((m) => m.material as RawShaderMaterial);
-  }
-  setLabel(map: CanvasTexture): void {
-    this.uniforms.uLabelMap.value = map;
   }
   resize(width: number, height: number): void {
     this.aspect = width / height;

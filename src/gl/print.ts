@@ -60,7 +60,31 @@ export class Words {
   }
 }
 
-/** Numbers stencilled on the wall. Each is painted once and kept. */
+/** What is pressed into the leather patch: depth, white is deep. */
+export function hide(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  const [w, h] = ([canvas.width, canvas.height] = [512, 346]);
+  const g = canvas.getContext('2d');
+  if (g) {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    // the stamp was not hit quite evenly: its edge is soft
+    g.filter = 'blur(1.4px)';
+    g.strokeStyle = g.fillStyle = '#fff';
+    g.lineWidth = 3;
+    g.strokeRect(43, 43, w - 86, h - 86);
+    g.textAlign = 'center';
+    g.font = `800 84px ${FACE}`;
+    g.fillText('Slow Fade', w / 2, 158);
+    g.font = `700 32px ${FACE}`;
+    g.fillText('14 oz raw selvedge', w / 2, 214);
+    g.font = `700 27px ${FACE}`;
+    g.fillText('lot 31', w / 2, 262);
+  }
+  return texture(canvas);
+}
+
+/** Numbers stencilled on the wall. Each is painted once and kept. Below nought the wall is bare. */
 export class Signs {
   private readonly plates = new Map<number, CanvasTexture>();
   get(months: number): CanvasTexture {
@@ -75,7 +99,7 @@ export class Signs {
       g.fillStyle = '#fff';
       g.textAlign = 'center';
       g.font = `800 313px ${FACE}`;
-      g.fillText(String(months), width / 2, height * 0.93);
+      if (months >= 0) g.fillText(String(months), width / 2, height * 0.93);
       // stencil bridges: without them the middle of a nought would fall out of the plate
       g.fillStyle = '#000';
       g.fillRect(0, height * 0.47, width, 9);

@@ -219,7 +219,7 @@ legend {
 .sizes {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.25rem;
 }
 .size,
 .weight {
@@ -240,7 +240,7 @@ legend {
 .size span {
   display: grid;
   place-items: center;
-  min-width: 2.85rem;
+  min-width: 2.65rem;
   min-height: 2.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

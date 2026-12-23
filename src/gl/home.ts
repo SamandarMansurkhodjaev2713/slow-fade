@@ -8,17 +8,13 @@ import { firstTime } from '../state/store';
 import { Bench } from './bench';
 import { Director } from './director';
 import { Label } from './label';
-import { Leg } from './leg';
-import { Pair } from './pair';
+import { Garment, KNEE, worn } from './garment';
 import { Signs, Words } from './print';
 import { type Place, type Shot, TALL, WIDE } from './shots';
 import { idle, scaleOf, type Scenery, Stage } from './stage';
 
 const HERO_FOV = 27;
-/** The step the pair is caught in while it is still a sheet of cloth: both legs nearly together. */
-const STILL = 0.29;
-/** The first screen is the middle of the knee: this far down from the waist. */
-const KNEE = 0.53;
+const CUT_AT: readonly Cut[] = ['straight', 'taper', 'wide'];
 /** Seconds from one pick to the next, and how much of the picture is woven after each. */
 const PICK = 0.37;
 const PICKS = [0.06, 0.1, 0.18, 0.31, 0.5, 0.75, 1.02];
@@ -35,21 +31,20 @@ export const startHome = (canvas: HTMLCanvasElement, models: string, events: Hom
 
 export class Home implements Scenery {
   private readonly stage: Stage;
-  private readonly pair: Pair;
-  private readonly leg: Leg;
+  private readonly pair: Garment;
   private readonly bench: Bench;
   private readonly journey = new Journey();
   private readonly director: Director;
   private readonly words = new Words();
   private readonly signs = new Signs();
-  private readonly label = new Label();
+  private readonly label: Label;
   private readonly html = document.documentElement;
   private shots: Record<Place, Shot> = WIDE;
   private tall = false;
   private metres = scaleOf(1440);
   private room = 1;
   private place = 0;
-  private phase = STILL;
+  private phase = 0;
   private strolled = 0;
   private pace = 0;
   private loom = -1;
@@ -57,11 +52,13 @@ export class Home implements Scenery {
   private lastY = scrollY;
   private rush = 0;
   private dirty = 2;
-  private age_ = -1;
   private walking = true;
   private away = false;
   private readonly under = document.querySelector<HTMLElement>('.under');
-  private readonly centre = new Vector3(0.09, 0.5, 0.09);
+  private readonly centre = new Vector3(0.0715, 0.472, 0.1413);
+  private readonly feet = [new Vector3(), new Vector3()] as const;
+  /** The pair fades in for whoever scrolled before it had arrived. */
+  private known = 0;
   private readonly held = new Vector3();
   private readonly aim = new Vector3();
   private baked = false;
@@ -75,12 +72,10 @@ export class Home implements Scenery {
   ) {
     this.stage = new Stage(canvas);
     const { world, calm } = this.stage;
-    this.pair = new Pair(world, models);
-    // only its shadow is seen: whoever wears it walks on the sunny side of the lens
-    this.leg = new Leg(world);
+    this.pair = new Garment(world, models);
+    this.label = new Label(world, this.pair);
     this.bench = new Bench(world, innerWidth < 700 ? 520 : 900);
-    this.bench.setLabel(this.label.texture);
-    this.director = new Director(world, this.leg);
+    this.director = new Director(world, this.pair);
     const u = world.uniforms;
     u.uWords.value = this.words.texture;
     u.uSigns.value = u.uSigns2.value = this.signs.get(0);
@@ -96,16 +91,17 @@ export class Home implements Scenery {
   private async open(): Promise<void> {
     const { world } = this.stage;
     const { renderer, scene, camera } = world;
-    for (const part of [...world.street, this.leg.group]) part.visible = false;
+    for (const part of world.street) part.visible = false;
+    const pair = this.pair.load(innerWidth >= 700).then(
+      () => true,
+      () => false,
+    );
     await Promise.all([
       renderer.compileAsync(world.sheet, camera),
       document.fonts.load('800 40px Franklin'),
     ]);
     renderer.initTexture(world.uniforms.uNoise.value);
     world.warm(world.sheet, camera);
-    this.leg.point(0, KNEE, 0, this.centre);
-    world.uniforms.uKnee.value.set(0, -KNEE);
-    world.uniforms.uCentre.value.copy(this.centre);
     this.listen();
     this.stage.play(this);
     this.html.classList.add('live');
@@ -116,52 +112,43 @@ export class Home implements Scenery {
       this.journey.measure();
       this.stir();
     }).observe(document.body);
+    // without the pair the page keeps its cloth, its words and its shop
+    if (!(await pair)) return void this.html.classList.add('ready');
     const compiled = Promise.all([
       renderer.compileAsync(scene, camera),
+      renderer.compileAsync(world.shadowScene, camera),
       renderer.compileAsync(this.bench.scene, this.bench.camera),
     ]);
     await this.done;
     await compiled;
     // one thing at a time, each in a quiet moment: nothing is made while something moves
-    const steps: (() => void | Promise<void>)[] = [
-      () => this.leg.bake(),
-      () => world.warm(this.leg.group, camera),
+    const u = this.pair.uniforms;
+    const steps: (() => void)[] = [
+      () => u.uRelief.value && renderer.initTexture(u.uRelief.value),
+      () => u.uHide.value && renderer.initTexture(u.uHide.value),
+      () => this.embroider(),
+      ...[-1, 0, 6, 12, 18, 24].map((m) => () => renderer.initTexture(this.signs.get(m))),
+      ...this.pair.meshes.map((part) => () => world.warm(part, camera)),
+      () => world.warm(this.label.mesh, camera),
+      () => world.warmShadow(),
       ...world.street.map((part) => () => world.warm(part, camera)),
+      () => world.warm(this.bench.sheet, this.bench.camera),
+      () => world.warm(this.bench.yarn, this.bench.camera),
     ];
     for (const step of steps) {
       await idle();
-      await step();
+      step();
     }
+    this.pair.where(KNEE, this.centre);
+    world.uniforms.uCentre.value.copy(this.centre);
     this.baked = true;
+    this.known = this.place > 0.05 ? 0 : 1;
     this.html.classList.add('ready');
     this.stir();
-    for (const step of [
-      () => this.dress('straight'),
-      ...[6, 12, 18, 24].map((m) => () => renderer.initTexture(this.signs.get(m))),
-      () => world.warm(this.bench.sheet, this.bench.camera),
-      () => world.warm(this.bench.yarn, this.bench.camera),
-      () => this.embroider(),
-      () => this.dress('taper'),
-      () => this.dress('wide'),
-    ]) {
-      await idle();
-      await step();
-    }
     marks.watch(() => {
       clearTimeout(this.sewing);
       this.sewing = window.setTimeout(() => this.embroider(), 900);
     });
-  }
-  /** Without its shadow the street is only emptier, so a failed download is not an error. */
-  private async dress(cut: Cut): Promise<void> {
-    try {
-      await this.pair.prepare(cut);
-    } catch {
-      return;
-    }
-    await idle();
-    this.pair.warm(cut);
-    this.stir();
   }
   private sewing = 0;
   /** The label is made as soon as the hand rests, long before anyone turns the cloth over. */
@@ -231,7 +218,7 @@ export class Home implements Scenery {
   }
 
   tick(dt: number): boolean {
-    const { journey, pair, leg, events } = this;
+    const { journey, pair } = this;
     const { world, calm } = this.stage;
     const u = world.uniforms;
     this.rush = follow(this.rush, Math.abs(this.y - this.lastY) / this.stage.height / dt, 5, dt);
@@ -243,60 +230,42 @@ export class Home implements Scenery {
     const weaving = this.weave(dt);
     this.quiet();
 
-    const first = clamp(t);
-    const rolled = this.baked ? smooth(span(first, 0.08, 0.6)) : 0;
+    if (this.baked) this.known = calm ? 1 : Math.min(1, this.known + dt * 2.2);
+    const first = clamp(t) * smooth(this.known);
+    const rolled = smooth(span(first, 0.08, 0.62));
     const flat = rolled <= 0;
-    this.pace = follow(
-      this.pace,
-      this.walking && !calm && rolled > 0.55 ? 1 + Math.min(1.1, this.rush * 0.5) : 0,
-      2.6,
-      dt,
-    );
-    const go = (dt / pair.period) * this.pace;
-    if (Math.floor(this.phase * 2) !== Math.floor((this.phase + go) * 2))
-      events.sound('step', this.pace);
-    this.phase = flat ? STILL : this.phase + go;
-    this.strolled += go * pair.stride;
-    u.uStroll.value = -this.strolled;
-    if (!calm) u.uTime.value += dt;
+    const why = journey.index('why');
+    const alive = this.walking && !calm;
+    if (alive) u.uTime.value += dt;
+    this.step(alive && !flat, dt);
 
-    const wide = journey.index('wide');
-    const covered = this.cover(t - wide, dt);
+    const covered = this.cover(t - why, dt);
+    let airy = false;
     if (!covered) {
-      this.age(t);
-      this.enter(t);
+      const [from, to, k] = this.between(t, why);
+      this.age(from, to, k, t);
       for (const c of u.uCalm.value) c.set(-9e4, -9e4, -9e4, -9e4);
       journey.speak(t, this.clean);
-      if (!flat && pair.cut) pair.pose(this.phase);
-      const { uRoll, uPlaced } = leg.uniforms;
-      uRoll.value = rolled;
-      leg.step(this.phase, this.pace);
-      // after two years the leg walks on ahead and leaves the wall to the shadows
-      const ahead = clamp(t - journey.index('m24'));
-      uPlaced.value.y = ahead * ahead * 1.7;
-      const { x, y, z } = leg.point(0, leg.long, 1, this.held);
-      u.uFoot.value.set(x, y, z + uPlaced.value.y, flat ? 0 : rolled);
       world.sheet.visible = flat;
-      leg.group.visible = !flat && ahead < 1;
+      pair.group.visible = !flat;
+      this.label.mesh.visible = !flat && t > journey.index('wide');
       for (const part of world.street) part.visible = !flat;
       // the name was only ever in the cloth of the first screen: it goes back to plain twill as the leg rolls up
       u.uWoven.value = 1 - smooth(span(first, 0.3, 0.55));
-      u.uShade.value = smooth(span(first, 0.35, 0.8));
+      u.uRoll.value = rolled;
+      if (!flat) this.dress(t, 1 - rolled);
       if (t < 1) this.pullBack(first);
+      else this.director.frame(this.shots[from], this.shots[to], k, this.room);
+      if (flat) u.uHasShadow.value = 0;
       else {
-        const i = Math.min(wide, Math.floor(t));
-        this.director.frame(
-          this.shot(i),
-          this.shot(Math.min(wide, i + 1)),
-          i < wide ? t - i : 0,
-          this.room,
-        );
+        this.stand();
+        world.castShadow();
       }
-      if (flat || !pair.cut) u.uHasShadow.value = 0;
-      else world.castShadow();
+      world.shoot(world.scene, world.camera);
+      airy = !flat && u.uShade.value > 0.4;
     } else journey.speak(t, () => undefined);
-    if (!covered) world.shoot(world.scene, world.camera);
-    if (t > wide) {
+    const bench = Math.abs(t - why) < 0.97;
+    if (bench) {
       const { x, y, z } = u.uSun.value;
       u.uSun.value.set(-0.62, 0.52, 0.62).normalize();
       const shade = u.uShade.value;
@@ -307,8 +276,56 @@ export class Home implements Scenery {
     }
     this.dirty--;
     return (
-      weaving || this.dirty > 0 || this.place !== target || this.pace > 0.002 || this.rush > 0.01
+      weaving ||
+      this.dirty > 0 ||
+      this.place !== target ||
+      this.rush > 0.01 ||
+      (this.known > 0 && this.known < 1) ||
+      (alive && (airy || bench || this.pace > 0.002))
     );
+  }
+
+  /** Only a pair that has learnt to walk needs this: how fast it goes and how much street has passed. */
+  private step(on: boolean, dt: number): void {
+    const { pair } = this;
+    if (!pair.walks) return;
+    this.pace = follow(this.pace, on ? 1 + Math.min(1.1, this.rush * 0.5) : 0, 2.6, dt);
+    const go = (dt / pair.period) * this.pace;
+    if (Math.floor(this.phase * 2) !== Math.floor((this.phase + go) * 2))
+      this.events.sound('step', this.pace);
+    this.phase += go;
+    this.strolled += go * pair.stride;
+    this.stage.world.uniforms.uStroll.value = -this.strolled;
+  }
+  /** Which two set-ups the page is between, and how far. The thread has no street behind it. */
+  private between(t: number, why: number): readonly [Place, Place, number] {
+    const names = this.journey.names as readonly Place[];
+    const last = names.length - 1;
+    const at = (i: number): Place => names[i] ?? 'm0';
+    if (t < 1) return ['m0', 'm0', 0];
+    if (t < why) return [at(Math.floor(t)), at(Math.min(why - 1, Math.floor(t) + 1)), t % 1];
+    if (t < why + 1) return [at(why + 1), at(why + 1), 0];
+    return [at(Math.floor(t)), at(Math.min(last, Math.floor(t) + 1)), t % 1];
+  }
+  /** The legs are taken in or let out in front of you: one pattern, three cuts. */
+  private dress(t: number, flat: number): void {
+    const f = clamp(t - this.journey.index('straight'), 0, 2);
+    const i = Math.min(1, Math.floor(f));
+    this.pair.pose(
+      this.phase,
+      CUT_AT[i] ?? 'straight',
+      CUT_AT[i + 1] ?? 'wide',
+      smooth(span(f - i, 0.15, 0.85)),
+      flat,
+      this.centre,
+    );
+  }
+  /** Where the hems touch the slabs. */
+  private stand(): void {
+    const [a, b] = this.feet;
+    this.pair.where([1, 0.13, -0.78], a);
+    this.pair.where([0, 0.13, -0.78], b);
+    this.stage.world.uniforms.uFeet.value.set(a.x, a.z, b.x, b.z);
   }
 
   /** Tells the wall where the words stand, in pixels counted from the bottom. */
@@ -330,11 +347,6 @@ export class Home implements Scenery {
       );
   };
 
-  private shot(i: number): Shot {
-    const name = this.journey.names[i] as Place | undefined;
-    return (name && this.shots[name]) || this.shots.m0;
-  }
-
   /** The two lines under the title leave before the title can run into them. */
   private quiet(): void {
     const away = this.y > this.stage.height * 0.05;
@@ -343,84 +355,42 @@ export class Home implements Scenery {
     this.under?.classList.toggle('off', away);
   }
 
-  /** From counting threads to a leg on the street in one move along one line. */
+  /** From counting threads to a pair on the street in one move along one line. */
   private pullBack(first: number): void {
-    const { director } = this;
+    const { director, pair } = this;
     const { world, height: h } = this.stage;
     const to = this.shots.m0;
     const near = (h * this.metres) / 2 / Math.tan((HERO_FOV * Math.PI) / 360);
-    const swing = smooth(span(first, 0.25, 1));
-    const r = Math.exp(
-      mix(Math.log(near), Math.log(Math.hypot(to.eye.x, to.eye.z)), smooth(first)),
-    );
-    const angle = Math.atan2(to.eye.x, to.eye.z) * swing;
-    const hold = this.held.copy(this.centre).lerp(director.held(to, this.aim), swing);
-    const { camera } = world;
-    camera.position.set(
-      hold.x + Math.sin(angle) * r,
-      hold.y + to.eye.y * swing,
-      hold.z + Math.cos(angle) * r,
-    );
-    camera.lookAt(hold);
+    const swing = smooth(span(first, 0.22, 1));
+    const far = to.far * this.room;
+    const r = Math.exp(mix(Math.log(near), Math.log(far), smooth(first)));
+    pair.uniforms.uYaw.value = (to.yaw * swing * Math.PI) / 180;
+    const hold = pair.place(this.held.copy(this.centre));
+    hold.lerp(director.held(to.hold, this.aim), swing);
+    director.stand(hold, to.angle * swing, to.rise * swing, r);
     director.lens(mix(HERO_FOV, to.fov, first), to.shift[0] * swing, to.shift[1] * swing, r);
     world.uniforms.uBlur.value = mix(2.4, to.blur, swing);
-  }
-
-  /** One cut walks out of the picture and the next one walks in. */
-  private enter(t: number): void {
-    const { pair } = this;
-    const at = this.journey.index('straight');
-    const f = t - at;
-    const want: Cut = f < 0.5 ? 'straight' : f < 1.5 ? 'taper' : 'wide';
-    const ready = pair.has(want);
-    if (ready) pair.wear(want);
-    const stand = this.stage.world.uniforms.uStand.value;
-    if (f <= 0 || !ready) return void stand.set(0, 0, 0);
-    const part = f % 1;
-    const from = f < 1 ? -3 : -4.6;
-    const z =
-      f >= 2
-        ? smooth(part) * 5
-        : part < 0.5
-          ? (part * 2) ** 2 * 3.4
-          : from * (1 - (part - 0.5) * 2) ** 2;
-    stand.set(0, 0, z);
+    world.uniforms.uShade.value = smooth(span(first, 0.35, 0.8));
   }
 
   /**
-   * After the last pair the picture is sewn shut from below. What is left is cloth: one thread is
-   * drawn out of it, and then the whole sheet is turned over to show the label.
+   * The picture is sewn shut from below, and what is left is cloth. One thread is drawn out of it.
+   * Then the seam is ripped open from the top, and the pair stands there new.
    */
   private cover(f: number, dt: number): boolean {
-    if (f <= 0) return false;
+    if (Math.abs(f) >= 0.97) return false;
     const { bench, tall } = this;
     const b = bench.uniforms;
-    const sewn = span(f, 0.05, 0.72);
-    const g = clamp(f - 1);
-    const out = smooth(span(g, 0, 0.42));
-    const turned = smooth(span(g, 0.36, 0.98));
-    const near = (this.stage.height * this.metres) / 2;
-    const half = Math.exp(
-      mix(Math.log(near), Math.log(tall ? 0.078 : 0.062), smooth(span(g, 0.05, 0.6))),
-    );
-    bench.frame(half);
+    const sewn = f < 0 ? span(f, -0.92, -0.3) : 1 - span(f, 0.24, 0.9);
+    bench.frame((this.stage.height * this.metres) / 2);
     b.uView.value.z = mix(-0.75, 1.15, sewn);
-    const top = 0.15;
-    const fold = mix(top, half * 1.04, turned);
-    const lead = tall ? -0.012 : -0.076;
-    const pull = (fold - lead + Math.PI * 0.009 - top + fold) * turned;
-    b.uFold.value.set(fold, 0.009, Math.max(0, pull), top);
-    // the label is hung from the seam under the waistband, beside the words or above them
-    if (tall) b.uLabel.value.set(0, 0.04 - lead, 0.0315, 0.024);
-    else b.uLabel.value.set(half * bench.aspect * 0.5, 0.007 - lead, 0.043, 0.0325);
-    b.uQuiet.value = mix(1, 0.5, smooth(span(f, 0.6, 1)) * (1 - turned));
-    const show = smooth(span(f, 0.62, 1));
-    bench.yarn.visible = show > 0 && out < 1;
+    const show = f < 0 ? smooth(span(f, -0.36, 0)) : 1 - smooth(span(f, 0.12, 0.42));
+    b.uQuiet.value = mix(1, 0.86, show);
+    bench.yarn.visible = show > 0;
     this.drift += this.stage.calm ? 0 : dt * 0.25;
     b.uYarn.value.set(0.55 + Math.sin(this.drift) * 0.02, this.drift, 0.35 + 0.25 * show);
-    const x = (tall ? 0.05 : 0.46) + (1 - show) * 1.5 + out * 1.6;
     bench.hang(
-      x,
+      (tall ? 0.05 : 0.46) + (1 - show) * 1.5,
       tall ? 0.4 : 0.02,
       tall ? 0.36 : 0.56,
       -0.22,
@@ -428,7 +398,7 @@ export class Home implements Scenery {
       this.drift * 0.12,
     );
     this.stage.world.uniforms.uDim.value = 1;
-    return sewn >= 0.985 && turned <= 0;
+    return sewn >= 0.985;
   }
   private drift = 0;
   /** The size is on the label, so a new size means a new label. */
@@ -437,26 +407,25 @@ export class Home implements Scenery {
   }
 
   /** Months on the cloth and on the wall. */
-  private age(t: number): void {
-    if (t === this.age_) return;
-    this.age_ = t;
+  private age(from: Place, to: Place, k: number, t: number): void {
     const u = this.stage.world.uniforms;
-    const i = Math.max(0, Math.min(this.journey.names.length - 2, Math.floor(t)));
-    const [a, b] = [i ? this.shot(i).months : 0, this.shot(i + 1).months];
-    const f = t - i;
-    u.uYears.value = mix(a, b, f) / 24;
-    u.uSigns.value = this.signs.get(b);
-    u.uSigns2.value = this.signs.get(a);
-    u.uSignMix.value = 1 - smooth(span(f, 0.15, 0.85));
+    const [a, b] = [this.shots[from].months, this.shots[to].months];
+    u.uYears.value = worn(mix(a, b, k));
+    const why = this.journey.index('why');
+    u.uSigns.value = this.signs.get(t > why ? -1 : b);
+    u.uSigns2.value = this.signs.get(t > why ? -1 : a);
+    u.uSignMix.value = 1 - smooth(span(k, 0.15, 0.85));
     // half a year turns the street from full leaf to bare twigs and back
-    const season = 0.5 + 0.5 * Math.cos((mix(a, b, f) / 12) * 2 * Math.PI);
+    const season = 0.5 + 0.5 * Math.cos((mix(a, b, k) / 12) * 2 * Math.PI);
     u.uSeason.value = season;
     const hero = 1 - smooth(span(t, 0.1, 0.75));
-    u.uSun.value
-      .set(mix(0.8, 0.86, hero), mix(mix(0.14, 0.18, season), 0.36, hero), 0.42)
-      .normalize();
+    if (t < 1) {
+      this.director.sun(this.shots.m0, this.shots.m0, 0);
+      // close to the cloth the light comes over your shoulder and turns to the street with the camera
+      u.uSun.value.lerp(this.aim.set(0.82, 0.34, 0.4), hero).normalize();
+    }
     // close to the cloth the lens is opened up: raw indigo gives back almost nothing
-    const open = 1 + hero * 1.25;
+    const open = mix(1.28, 2.25, hero);
     u.uSunColor.value.set(
       mix(1.24, 1.34, season) * open,
       1.2 * open,

@@ -30,6 +30,8 @@ float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 develop(vec3 c) {
   float x = min(c.r, min(c.g, c.b));
   float offset = x < .08 ? x - 6.25 * x * x : .04;
+  // but black cotton is not a hole: a little of the haze is left in it
+  offset *= .45;
   c -= offset;
   float peak = max(c.r, max(c.g, c.b));
   const float start = .8 - .04, d = 1. - start;
@@ -88,9 +90,9 @@ vec2 weave(vec2 p, float woven) {
 
 // from the skin of a rope-dyed thread to its white middle
 vec3 indigo(float w) {
-  const vec3 raw = vec3(.0100, .0132, .0245), deep = vec3(.0235, .0345, .0640), mid = vec3(.080, .114, .176), pale = vec3(.235, .292, .365), core = vec3(.560, .610, .650);
+  const vec3 raw = vec3(.0092, .0117, .0190), deep = vec3(.0135, .0195, .0345), blue = vec3(.0300, .0475, .0830), mid = vec3(.0880, .1320, .2000), pale = vec3(.2350, .2920, .3560), core = vec3(.5100, .5300, .5300);
   w = clamp(w, 0., 1.);
-  return w < .22 ? mix(raw, deep, w / .22) : w < .48 ? mix(deep, mid, (w - .22) / .26) : w < .76 ? mix(mid, pale, (w - .48) / .28) : mix(pale, core, (w - .76) / .24);
+  return w < .16 ? mix(raw, deep, w / .16) : w < .34 ? mix(deep, blue, (w - .16) / .18) : w < .55 ? mix(blue, mid, (w - .34) / .21) : w < .76 ? mix(mid, pale, (w - .55) / .21) : mix(pale, core, (w - .76) / .24);
 }
 
 struct Cloth { vec3 color; vec2 tilt; float fuzz; };

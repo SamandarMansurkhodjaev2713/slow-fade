@@ -107,6 +107,11 @@
 .inside .words {
   padding: 2rem 2.6rem 1.9rem;
 }
+/* nine waists in one row, so that the whole ticket fits under the header */
+.inside .words {
+  padding-inline: 2rem;
+  width: max(33rem, 38vw);
+}
 .price {
   font-weight: 700;
 }
