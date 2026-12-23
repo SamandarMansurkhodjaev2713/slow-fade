@@ -76,7 +76,7 @@ export class Bench {
   };
   readonly sheet: Mesh;
   readonly yarn: Mesh;
-  private aspect = 1;
+  aspect = 1;
 
   constructor(
     private readonly world: World,

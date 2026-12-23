@@ -84,8 +84,26 @@ void main() {
     }
   } else {
     float down = uFold.w - q.y; // from the top edge of the waistband
-    Cloth c = denim(vec2(q.x, q.y), .3, 1.);
-    color = mix(c.color, indigo(.35), .14) * .95; tilt = c.tilt * .8;
+    Cloth c = reverse(q);
+    color = c.color; tilt = c.tilt; fuzz = c.fuzz;
+    // it has been worn: the cloth keeps soft dents and a few creases that run into the waistband
+    vec4 dent = grain(q * 3.7 + .2), dent2 = grain(q * 11. + .6);
+    tilt += (dent.xy - .5) * .75 + (dent2.xy - .5) * .28;
+    float gather = sin(q.x * 210. + dent.b * 9.) * exp(-max(0., down - .040) * 46.);
+    tilt.x += gather * .30; open *= .90 + .10 * gather;
+    // the back seam: two layers folded into each other, two rows of chain stitch
+    float seam = q.x - uLabel.x - uLabel.z - .0165;
+    if (abs(seam) < .03 && down > .04) {
+      tilt.x += .9 * smoothstep(.0010, .0, abs(seam + .0062)) - .9 * smoothstep(.0010, .0, abs(seam - .0062));
+      open *= 1. - .55 * smoothstep(.0028, .0, abs(seam) - .0062) * step(.0062, abs(seam));
+      for (int i = -1; i < 2; i += 2) {
+        vec2 at = vec2(seam - float(i) * .0032, q.y);
+        float link = fract(at.y / .0029 + .5) - .5;
+        float chain = min(length(vec2(abs(at.x) - .00042 * cos(link * 3.14159), link * .0006)), 1.);
+        float on = smoothstep(.00040, .00026, chain);
+        color = mix(color * (1. - .5 * smoothstep(.0016, .0005, abs(at.x))), vec3(.50, .235, .055) * (.55 + .8 * grain(at * vec2(900., 1600.)).g) * (.6 + .6 * cos(link * 3.14159)), on);
+      }
+    }
     float band = smoothstep(.0402, .0398, down);
     if (down < .0405) {
       Cloth b = denim(q.yx, .05, 0.);
@@ -105,11 +123,13 @@ void main() {
       vec3 print = texture(uLabelMap, vec2(l.x * .5 + .5, l.y * .5 + .5)).rgb;
       print = pow(print, vec3(2.2));
       vec2 t = vec2(q.x / .00022, down / .00034);
-      float rib = .80 + .28 * sin(t.y * 6.2832) * (1. - smoothstep(.25, .5, fwidth(t.y))) + .10 * (grain(q * vec2(500., 60.)).r - .5);
+      float rib = .78 + .26 * sin(t.y * 6.2832) * (1. - smoothstep(.25, .5, fwidth(t.y))) * (.8 + .4 * sin(t.x * 3.1416 + floor(t.y) * 3.1416) * (1. - smoothstep(.25, .5, fwidth(t.x)))) + .16 * (grain(q * vec2(500., 60.)).r - .5);
+      // a fold down the middle from the box it came in, and corners that have started to lift
+      float bent = exp(-pow(l.x / .012, 2.)), lift = smoothstep(.55, 1.25, length(abs(l) * vec2(.95, .85)));
       float tack = max(stitches(vec2(e.x - .0016, q.y), .0024), 0.);
       vec3 cloth = mix(print * rib, vec3(.50, .23, .045), tack);
       color = mix(color, cloth, in_);
-      tilt = mix(tilt, vec2(sin(q.x * 90.) * .05, cos(t.y * 6.2832) * .10), in_);
+      tilt = mix(tilt, vec2(sin(q.x * 70. + q.y * 30.) * .09 + bent * .5 * sign(l.x) + lift * sign(l.x) * .22, cos(t.y * 6.2832) * .12 * (1. - smoothstep(.25, .5, fwidth(t.y))) + (dent.g - .5) * .5), in_);
       fuzz = mix(fuzz, .15, in_);
     }
   }
@@ -135,7 +155,7 @@ void main() {
     // darning: the visitor's own rows of red thread
     vec4 darn = texture(uDarn, q / vec2(.05, .0366) + .5);
     float lift = darn.a;
-    color = mix(color, vec3(.46, .022, .018) * (.45 + .9 * darn.r) * (.8 + .4 * grain(q * vec2(200., 800.)).r), smoothstep(.35, .6, lift));
+    color = mix(color, vec3(.29, .017, .014) * (.30 + 1.15 * darn.r) * (.62 + .76 * grain(q * vec2(260., 900.)).r), smoothstep(.35, .6, lift));
     open *= 1. - .35 * (1. - smoothstep(.35, .6, lift)) * smoothstep(.02, .3, lift);
   }
   N = normalize(N + vec3(tilt * (back ? vec2(1., -1.) : vec2(1.)), 0.));

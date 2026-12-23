@@ -8,7 +8,7 @@ import { Signs } from './print';
 import { type Scenery, Stage } from './stage';
 
 const FOV = 26;
-const FIRST = 0.1;
+const FIRST = 0.5;
 
 /** The fitting room is the same street: the pair walks, you go round it and choose how long it was worn. */
 export class Fitting implements Scenery {
@@ -122,13 +122,13 @@ export class Fitting implements Scenery {
 
     const aspect = width / height;
     // a narrow frame steps back, so that the leg never fills it from edge to edge
-    const far = 1.42 * Math.max(1, 0.8 / aspect);
+    const far = 1.25 * Math.max(1, 0.8 / aspect);
     const { camera } = world;
     camera.fov = FOV;
     camera.aspect = aspect;
     camera.near = 0.1;
     camera.far = 95;
-    leg.point(0, 0.335, 0.5, this.hold);
+    leg.point(0, 0.315, 0.5, this.hold);
     camera.position.set(0.09 + far * 0.62, this.hold.y + 0.06, far * 0.78);
     camera.lookAt(0.05, this.hold.y, 0);
     camera.updateProjectionMatrix();

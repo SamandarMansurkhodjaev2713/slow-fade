@@ -34,6 +34,13 @@
   align-items: end;
   gap: 2rem;
 }
+.live .under {
+  transition: opacity 0.16s linear;
+}
+.live .under.off {
+  opacity: 0;
+  visibility: hidden;
+}
 .under .lead {
   font-size: clamp(1.25rem, 1.75vw, 1.6rem);
   font-weight: 700;
@@ -64,6 +71,18 @@
   display: grid;
   gap: 1.1rem;
   justify-items: start;
+}
+/* in within a fifth of a second and with a short pull, out even faster */
+.stop .words {
+  transition:
+    opacity 0.18s linear,
+    translate 0.24s var(--cloth);
+}
+.live .stop .words.off:not(:focus-within) {
+  opacity: 0;
+  translate: 0 1.1rem;
+  pointer-events: none;
+  transition-duration: 0.12s;
 }
 .month {
   position: absolute;

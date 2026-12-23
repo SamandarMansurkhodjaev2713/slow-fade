@@ -59,7 +59,7 @@ export class Home implements Scenery {
   private dirty = 2;
   private age_ = -1;
   private walking = true;
-  private shown = 1;
+  private away = false;
   private readonly under = document.querySelector<HTMLElement>('.under');
   private readonly centre = new Vector3(0.09, 0.5, 0.09);
   private readonly held = new Vector3();
@@ -337,11 +337,10 @@ export class Home implements Scenery {
 
   /** The two lines under the title leave before the title can run into them. */
   private quiet(): void {
-    const show = Math.round(clamp(1.5 - (this.y / this.stage.height) * 14) * 50) / 50;
-    if (show === this.shown || !this.under) return;
-    this.shown = show;
-    this.under.style.opacity = String(show);
-    this.under.style.visibility = show ? '' : 'hidden';
+    const away = this.y > this.stage.height * 0.05;
+    if (away === this.away) return;
+    this.away = away;
+    this.under?.classList.toggle('off', away);
   }
 
   /** From counting threads to a leg on the street in one move along one line. */
@@ -402,21 +401,18 @@ export class Home implements Scenery {
     const turned = smooth(span(g, 0.36, 0.98));
     const near = (this.stage.height * this.metres) / 2;
     const half = Math.exp(
-      mix(Math.log(near), Math.log(tall ? 0.125 : 0.1), smooth(span(g, 0.05, 0.6))),
+      mix(Math.log(near), Math.log(tall ? 0.078 : 0.062), smooth(span(g, 0.05, 0.6))),
     );
     bench.frame(half);
     b.uView.value.z = mix(-0.75, 1.15, sewn);
     const top = 0.15;
     const fold = mix(top, half * 1.04, turned);
-    const lead = tall ? -0.005 : -0.082;
+    const lead = tall ? -0.012 : -0.076;
     const pull = (fold - lead + Math.PI * 0.009 - top + fold) * turned;
     b.uFold.value.set(fold, 0.009, Math.max(0, pull), top);
-    b.uLabel.value.set(
-      tall ? 0 : half * 0.8,
-      tall ? 0.066 : 0.093,
-      tall ? 0.044 : 0.048,
-      tall ? 0.033 : 0.036,
-    );
+    // the label is hung from the seam under the waistband, beside the words or above them
+    if (tall) b.uLabel.value.set(0, 0.04 - lead, 0.0315, 0.024);
+    else b.uLabel.value.set(half * bench.aspect * 0.5, 0.007 - lead, 0.043, 0.0325);
     b.uQuiet.value = mix(1, 0.5, smooth(span(f, 0.6, 1)) * (1 - turned));
     const show = smooth(span(f, 0.62, 1));
     bench.yarn.visible = show > 0 && out < 1;

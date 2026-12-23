@@ -166,8 +166,20 @@ const mill = (c: Context): string => {
 ${patch(link('straight'), t.mill.start)}</div>${still('thread', t.mill.alt, true)}</main>`;
 };
 
+/** Signs from a care label, drawn for these seven lines. */
+const TUB = '<path d="M5 15l5 25h28l5-25M5 19q5 5 10 0t10 0 10 0 8 0"/>';
+const CARE = [
+  `${TUB}<text x="24" y="36">40</text>`,
+  `${TUB}<path d="M24 26v5l4 3"/><circle cx="24" cy="31" r="7"/>`,
+  `${TUB}<text x="24" y="36">30</text><path d="M10 45h28"/>`,
+  '<path d="M7 7h34v34H7zM7 9q17 17 34 0"/>',
+  '<path d="M7 24v-8q0-4 4-4h26q4 0 4 4v8M4 24h7v8h26v-8h7v14H4zM9 38v4M39 38v4"/><path d="M8 6l32 38" class="no"/>',
+  '<path d="M41 7L13 35M37 7q4 0 4 4l-4 4M13 35l-5 6 7-4M37 11q-16-8-20 2t-9 6 4 9"/>',
+  '<path d="M6 16l18-8 18 8v20l-18 8-18-8zM6 16l18 8 18-8M24 24v20"/><path d="M15 12l18 8"/>',
+] as const;
+
 const care = ({ t }: Context): string =>
-  `<main id="main" class="page care"><h1>${t.care.title}</h1><p class="lead">${t.care.lead}</p><dl>${t.care.rows.map(([a, b]) => `<div><dt>${a ?? ''}</dt><dd>${b ?? ''}</dd></div>`).join('')}</dl>${patch(link('straight'), t.nav.start)}</main>`;
+  `<main id="main" class="page care"><div class="lead-in"><h1>${t.care.title}</h1><p class="lead">${t.care.lead}</p>${patch(link('straight'), t.nav.start)}</div><dl class="ticket">${t.care.rows.map(([a, b], i) => `<div><dt><svg viewBox="0 0 48 48" aria-hidden="true">${CARE[i] ?? ''}</svg>${a ?? ''}</dt><dd>${b ?? ''}</dd></div>`).join('')}</dl></main>`;
 
 const order = ({ t }: Context): string => {
   const o = t.order;

@@ -77,7 +77,7 @@ test('the language turns over without a reload and keeps the form', async ({ pag
   await page.locator('header [data-lang]').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await expect(page).toHaveURL(/\/ru\/order\.html$/);
-  await expect(page.locator('h1')).toHaveText('Ваш заказ');
+  await expect(page.locator('h1')).toHaveText('Заказ');
   await expect(page.locator('#name')).toHaveValue('Ada Miller');
   expect(await page.evaluate(() => 'kept' in window)).toBe(true);
   await page.goBack();
@@ -90,7 +90,7 @@ test('the hole is darned from the keyboard', async ({ page }) => {
   await page.goto('404.html');
   await ready(page);
   const lay = page.locator('[data-lay]');
-  for (let i = 0; i < 13; i++) await lay.click();
+  for (let i = 0; i < 15; i++) await lay.click();
   await expect(lay).toBeHidden();
   await expect(page.locator('[data-how]')).toHaveText('Good as new. Better, really.');
 });

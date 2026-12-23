@@ -2,7 +2,7 @@ import './styles/base.css';
 import './styles/home.css';
 import './styles/pages.css';
 import { Sound } from './audio/cloth';
-import { onLanguage } from './content';
+import { onLanguage, words } from './content';
 import type { Mill } from './gl/cloth';
 import type { Fitting } from './gl/fitting';
 import type { Home } from './gl/home';
@@ -106,6 +106,15 @@ if (main && page === 'home') {
   };
   tell();
   onLanguage(tell);
+  // a label with nothing on it says so
+  const line = document.querySelector<HTMLElement>('[data-label-text]');
+  const sewn = (): void => {
+    const text = marks.count ? words().label.text : line?.dataset['none'];
+    if (line?.firstChild && text) line.firstChild.nodeValue = text;
+  };
+  sewn();
+  onLanguage(sewn);
+  marks.watch(sewn);
   if (canvas && able)
     later(async () => {
       const { startHome } = await import('./gl/home');

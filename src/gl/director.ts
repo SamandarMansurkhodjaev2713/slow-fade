@@ -5,7 +5,7 @@ import { type Shot, SPOTS } from './shots';
 import type { World } from './world';
 
 /** Middle of the shadow the pair throws on the wall. */
-const SHADOW = new Vector3(-1.15, 0.5, -0.6);
+const SHADOW = new Vector3(-1.15, 0.5, -1.44);
 
 /** Moves the camera between set-ups round the leg, never through it. */
 export class Director {

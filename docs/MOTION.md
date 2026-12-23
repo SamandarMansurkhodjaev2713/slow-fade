@@ -5,15 +5,15 @@ Nothing on the site bounces. Everything that chases a value uses `follow()`: the
 shrinks by the same share in the same time, at any frame rate. Everything that has a beginning and
 an end uses one curve, `cubic-bezier(.2, .7, .1, 1)`.
 
-| What moves | How long | Why |
-| --- | --- | --- |
-| First visit: six picks of the shuttle | 2.2 s | shows how the cloth, and the name in it, is made |
-| One pick: flight, reed down, cloth up | 0.37 s | 56 % flight, then the beat; under three beats a second |
-| Return in the same tab | none | the cloth is already woven |
-| Menu: the seam is ripped open | 0.72 s, shut in 0.46 s | stitches give way from the button down |
-| Language: labels turn over | 0.26 s each way, top to bottom | the back of the weave is in the other language |
-| Rivet pressed | 0.13 s | copper is hit once and stays |
-| Camera between places | follows the scroll | lag of about a tenth of a second |
+| What moves                            | How long                       | Why                                                    |
+| ------------------------------------- | ------------------------------ | ------------------------------------------------------ |
+| First visit: six picks of the shuttle | 2.2 s                          | shows how the cloth, and the name in it, is made       |
+| One pick: flight, reed down, cloth up | 0.37 s                         | 56 % flight, then the beat; under three beats a second |
+| Return in the same tab                | none                           | the cloth is already woven                             |
+| Menu: the seam is ripped open         | 0.72 s, shut in 0.46 s         | stitches give way from the button down                 |
+| Language: labels turn over            | 0.26 s each way, top to bottom | the back of the weave is in the other language         |
+| Rivet pressed                         | 0.13 s                         | copper is hit once and stays                           |
+| Camera between places                 | follows the scroll             | lag of about a tenth of a second                       |
 
 **Any key, touch or wheel ends the first weaving at once.**
 

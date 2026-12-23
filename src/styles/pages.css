@@ -5,26 +5,76 @@
   gap: 1.75rem;
   justify-items: start;
 }
-.care dl {
-  width: 100%;
-  margin: 1rem 0 1.5rem;
+/* the care label, at the length it would have if it told the truth */
+.care {
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 2rem clamp(2rem, 7vw, 8rem);
+  align-items: start;
 }
-.care dl div {
+.lead-in {
+  position: sticky;
+  top: 8.5rem;
   display: grid;
-  grid-template-columns: minmax(9rem, 1fr) 2.4fr;
-  gap: 1rem 2rem;
-  padding: 1.35rem 0;
-  background: repeating-linear-gradient(90deg, #9aa5bb 0 0.5rem, transparent 0.5rem 0.72rem) 0
-    100% / 100% 2px no-repeat;
+  gap: 1.75rem;
+  justify-items: start;
 }
-.care dt {
+.ticket {
+  position: relative;
+  max-width: 46rem;
+  padding: 3.25rem clamp(1.5rem, 4vw, 3.5rem);
+  background:
+    linear-gradient(rgb(16 23 40 / 0.16), transparent 1.1rem),
+    linear-gradient(0deg, rgb(16 23 40 / 0.16), transparent 1.1rem),
+    repeating-linear-gradient(90deg, rgb(16 23 40 / 0.045) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(#fafbfc 0 2px, #eef1f5 2px 3px);
+  box-shadow:
+    0 1px 2px rgb(16 23 40 / 0.3),
+    0 18px 34px -14px rgb(16 23 40 / 0.42);
+}
+.ticket::before,
+.ticket::after {
+  content: '';
+  position: absolute;
+  inset: 1.35rem 1rem auto;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--rust) 0 0.55rem, transparent 0.55rem 0.78rem);
+}
+.ticket::after {
+  inset: auto 1rem 1.35rem;
+}
+.ticket div {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) 1.7fr;
+  gap: 0.5rem 2rem;
+  align-items: center;
+  padding: 1.25rem 0;
+}
+.ticket dt {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
   font-weight: 800;
   font-size: 1.35rem;
+  line-height: 1.1;
   letter-spacing: -0.02em;
 }
-.care dd {
-  font-size: 1.15rem;
-  max-width: 36rem;
+.ticket svg {
+  flex: none;
+  width: 3.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+.ticket text {
+  fill: currentColor;
+  stroke: none;
+  font: 800 15px var(--face);
+  text-anchor: middle;
+}
+.ticket .no {
+  stroke: var(--red);
 }
 
 .pair {
@@ -538,9 +588,12 @@ tbody tr {
   .fields {
     grid-template-columns: 1fr;
   }
-  .care dl div {
-    grid-template-columns: 1fr;
-    gap: 0.35rem;
+  .care,
+  .ticket div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead-in {
+    position: static;
   }
   .order .full {
     grid-template-columns: 1fr;

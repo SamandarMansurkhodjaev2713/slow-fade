@@ -78,7 +78,7 @@ vec4 shuttle(vec2 s, float way) {
 void main() {
   vec2 q = vCloth + uKnee;
   // a float can end anywhere along its row, so letters are stepped only from thread to thread upwards
-  vec2 m = vec2(vCloth.x, (floor(vCloth.y / PITCH.y) + .5) * PITCH.y) / WORDS + .5;
+  vec2 m = vec2(vCloth.x, (floor(vCloth.y / PICK) + .5) * PICK) / WORDS + .5;
   float words = step(.5, texture(uWords, m).r);
   // the ground next to a letter is woven tighter and carries no white: a dark line that holds the word
   float halo = smoothstep(.02, .30, texture(uWords, vCloth / WORDS + .5, 4.2).r) * (1. - words);

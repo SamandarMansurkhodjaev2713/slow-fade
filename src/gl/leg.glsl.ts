@@ -132,7 +132,7 @@ void main() {
   float full = r + out_;
   vec3 n = vec3(sin(angle), 0., cos(angle));
   vec3 p = vec3(sin(angle) / bend, 0., (cos(angle) - 1.) / bend + r) + n * out_;
-  p.x *= 1. + .75 * hip * uRoll;
+  p.x *= 1. + .32 * hip * uRoll;
   vec3 across = vec3(cos(angle), 0., -sin(angle));
   // slope of the folds, and of the leg itself
   float s = turned > .5 ? 0. : uRoll;
@@ -213,7 +213,7 @@ void main() {
   vec3 N = normalize(vNormal), T = normalize(vAcross), B = vec3(0, 1, 0);
   if (!face_) {
     // the far wall of the tube, seen from inside
-    Cloth c = denim(vec2(q.x, -q.y), .3, 1.);
+    Cloth c = reverse(vec2(q.x, -q.y));
     outColor = vec4(develop(cotton(vPos, -N, V, mix(c.color, indigo(.3), .25) * .5, .3, .35) * .4 * uDim), 1.);
     return;
   }
@@ -224,8 +224,8 @@ void main() {
   if (vCloth.z > .5) {
     // turned up: the pale side, the hem with its row of stitches, both edges of the cloth with the red thread
     float down = uCut.w - q.y, top = CUFF - down;
-    Cloth c = denim(vec2(-q.x, down), .30 + .15 * uYears, 1.);
-    s.color = mix(c.color * 1.05, indigo(.42), .17 + .12 * grain(q * 31.).r); s.tilt = c.tilt * .9; s.fuzz = .8;
+    Cloth c = reverse(vec2(-q.x, down));
+    s.color = c.color * (1. + .12 * uYears); s.tilt = c.tilt * .9; s.fuzz = .8;
     float hem = step(top, .0105);
     s.color *= 1. - .10 * hem;
     float d = abs(a - SEAM) * r;
@@ -252,7 +252,7 @@ void main() {
     vec4 patchy = grain(vec2(q.x * 3.1, q.y * 5.3) + .4), thready = grain(vec2(q.x * 120., q.y * 7.));
     float proud = crest * (.45 + 1.0 * patchy.r) * (.72 + .56 * thready.r);
     float thigh = exp(-pow((q.y - .36) / .13, 2.)) * smoothstep(1.35, .2, abs(a)), knee = exp(-pow((q.y - .53) / .05, 2.)) * smoothstep(1.1, .1, abs(a - .05));
-    float w = .015 + .20 * t + t * (.40 * proud + .20 * thigh * (.6 + .8 * patchy.g) + .24 * knee * (.6 + .8 * patchy.b) - .10 * hollow);
+    float w = .015 + .20 * t + t * (.33 * proud + .20 * thigh * (.6 + .8 * patchy.g) + .24 * knee * (.6 + .8 * patchy.b) - .10 * hollow);
     // what lies in the pocket draws itself from inside
     vec2 press = vec2(0);
     vec2 at = vec2(q.x - .072, -q.y - .012);
@@ -282,7 +282,7 @@ void main() {
     float marks = all(greaterThan(c0, vec2(0))) && all(lessThan(c0, vec2(1))) ? texture(uClose, vec2(c0.x, 1. - c0.y)).r : 0.;
     marks = max(marks, texture(uBody, vec2((clamp(a / 6.2832 + .32, .004, .996) + 1.) * .5, clamp(q.y, 0., 1.))).r);
     w += marks * .95;
-    vec2 m = vec2(k.x, (floor(k.y / PITCH.y) + .5) * PITCH.y) / WORDS + .5;
+    vec2 m = vec2(k.x, (floor(k.y / PICK) + .5) * PICK) / WORDS + .5;
     float words = 0., halo = 0.;
     if (uWoven > 0. && all(greaterThan(m, vec2(0))) && all(lessThan(m, vec2(1)))) {
       words = texture(uWords, m).r;

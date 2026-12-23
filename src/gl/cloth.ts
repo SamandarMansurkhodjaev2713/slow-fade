@@ -6,6 +6,9 @@ import { scaleOf, type Scenery, Stage } from './stage';
 /** Half the height of the picture in metres, at the same count of threads as the first screen. */
 const halfOf = (w: number, h: number): number => h * scaleOf(w) * 0.5;
 
+/** Threads laid lengthwise before any goes across. */
+const WARP = 6;
+
 abstract class Table implements Scenery {
   protected readonly stage: Stage;
   protected readonly bench: Bench;
@@ -72,7 +75,7 @@ export class Mill extends Table {
 
 /** The missing page: a worn-through place that is darned by going back and forth across it. */
 export class Hole extends Table {
-  static readonly NEED = 13;
+  static readonly NEED = 15;
   private readonly canvas = document.createElement('canvas');
   private readonly map: CanvasTexture;
   private rows = 0;
@@ -104,26 +107,32 @@ export class Hole extends Table {
     const g = this.canvas.getContext('2d');
     if (!g || this.rows >= Hole.NEED) return;
     const { width: w, height: h } = this.canvas;
-    const wobble = (n: number): number => Math.sin(n * 12.9 + this.rows * 4.1) * 3;
+    const wobble = (n: number): number => Math.sin(n * 12.9 + this.rows * 4.1) * 2.2;
     g.lineCap = 'round';
-    if (this.rows < 5) {
-      const x = w * (0.26 + (this.rows / 4) * 0.48);
-      for (let i = 0; i < 8; i++)
-        this.stitch(
-          g,
-          x + wobble(i),
-          h * (0.1 + i * 0.1),
-          x + wobble(i + 1),
-          h * (0.2 + i * 0.1),
-          13,
-        );
-    } else {
-      const n = this.rows - 5;
-      const y = h * (0.17 + (n / 7) * 0.66);
-      for (let i = 1; i < 23; i++) {
-        const over = (Math.floor((i + 1) / 2.4) + n) % 2 === 0 || i < 3 || i > 19;
-        const x = (k: number): number => w * (0.12 + (k / 22) * 0.76);
-        if (over) this.stitch(g, x(i - 1), y + wobble(i - 1) * 0.7, x(i), y + wobble(i) * 0.7, 15);
+    // a doubled thread: one pass of the needle there, one back
+    for (const twin of [0, 1]) {
+      if (this.rows < WARP) {
+        const x = w * (0.2 + ((this.rows + twin * 0.5) / (WARP - 0.5)) * 0.6);
+        for (let i = 0; i < 12; i++)
+          this.stitch(
+            g,
+            x + wobble(i),
+            h * (0.08 + i * 0.07),
+            x + wobble(i + 1),
+            h * (0.15 + i * 0.07),
+          );
+        continue;
+      }
+      const n = (this.rows - WARP) * 2 + twin;
+      const y = h * (0.13 + (n / (2 * (Hole.NEED - WARP) - 1)) * 0.74);
+      const x = (k: number): number => w * (0.1 + (k / 60) * 0.8);
+      const gap = (0.3 / (WARP - 0.5) / 0.8) * 60;
+      for (let i = 1; i <= 60; i++) {
+        // over one thread of the first set, under the next, the other way round in the next row
+        const post = Math.round((i - 7.5) / gap);
+        const inside = i > 6 && i < 54;
+        if (!inside || (post + n) % 2 === 0)
+          this.stitch(g, x(i - 1), y + wobble(i - 1) * 0.5, x(i), y + wobble(i) * 0.5);
       }
     }
     this.rows++;
@@ -137,12 +146,12 @@ export class Hole extends Table {
     y0: number,
     x1: number,
     y1: number,
-    wide: number,
   ): void {
     for (const [width, colour] of [
-      [wide + 7, 'rgb(0 0 0 / 0.25)'],
-      [wide, 'rgb(150 150 150)'],
-      [wide * 0.45, 'rgb(255 255 255)'],
+      [12, 'rgb(0 0 0 / 0.16)'],
+      [8, 'rgb(92 92 92)'],
+      [5, 'rgb(170 170 170)'],
+      [2, 'rgb(235 235 235)'],
     ] as const) {
       g.strokeStyle = colour;
       g.lineWidth = width;

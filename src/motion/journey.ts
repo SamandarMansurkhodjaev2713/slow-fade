@@ -18,7 +18,7 @@ export class Journey {
     top: number;
     right: number;
     bottom: number;
-    shown: number;
+    on: boolean;
   } | null)[] = [];
   measure(): void {
     const y = scrollY;
@@ -39,7 +39,7 @@ export class Journey {
         top,
         right: left + width,
         bottom: top + height,
-        shown: this.texts[i]?.shown ?? 1,
+        on: this.texts[i]?.on ?? true,
       };
     });
     // a place is reached when its text stands in the middle of the screen
@@ -64,13 +64,14 @@ export class Journey {
     let slot: 0 | 1 = 0;
     this.texts.forEach((t, i) => {
       if (!t) return;
-      const show = Math.round(clamp(1.35 - Math.abs(at - i) * 7) * 40) / 40;
-      if (show !== t.shown) {
-        t.shown = show;
-        t.el.style.opacity = String(show);
-        t.el.style.pointerEvents = show > 0.5 ? '' : 'none';
+      // a line is either there or not: half-seen words are only noise
+      const far = Math.abs(at - i);
+      const on = far < (t.on ? 0.2 : 0.13);
+      if (on !== t.on) {
+        t.on = on;
+        t.el.classList.toggle('off', !on);
       }
-      const near = clamp(1.6 - Math.abs(at - i) * 4);
+      const near = clamp(1.8 - far * 4);
       if (!near || slot > 1) return;
       clean(slot, near, t);
       slot = 1;

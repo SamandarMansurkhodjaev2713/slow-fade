@@ -48,25 +48,38 @@ vec3 develop(vec3 c) {
 export const DENIM = /* glsl */ `
 const vec2 PITCH = vec2(.00043, .00054);
 
-// one crossing of the 3x1 twill: height of the thread on top, and whether it is the blue one
+// letters are drawn by a weft half as thick, two picks to every pick of the ground
+const float PICK = .00027;
+
+// one crossing: height of the thread on top, and how blue it is
 vec2 weave(vec2 p, float woven) {
+  if (woven > .5) {
+    // satin: fine white threads lie side by side, plump and not quite even, and every eighth crossing
+    // a blue one comes up like the prick of a pin
+    vec2 w = vec2(p.x, p.y * 2.);
+    float line = floor(w.y);
+    w.y += (grain(vec2(w.x * .017, line * .137)).r - .5) * .34;
+    vec2 c = floor(w), f = fract(w);
+    vec4 own = grain(vec2(w.x * .009 + c.y * .31, c.y * .173));
+    float v = (f.y - .5) * 2. / (.90 + .26 * own.g);
+    float round = sqrt(max(0., 1. - v * v));
+    float k = mod(c.x + 3. * c.y + floor(own.b * 3.), 8.);
+    float run = sin(3.14159 * clamp((k - .5 + f.x) / 7.5, 0., 1.));
+    vec4 fibre = grain(vec2(w.x * .030 + w.y * .09, w.y * .21));
+    float white = round * (.70 + .22 * run) + (fibre.r - .5) * .30 + (fibre.a - .5) * .12;
+    float u = (f.x - .5) * 2.;
+    float pin = k < .5 ? smoothstep(1.05, .55, length(vec2(u, (f.y - .5) * 1.5))) : 0.;
+    return vec2(mix(white, .42 + .2 * sqrt(max(0., 1. - u * u)), pin), pin * .8);
+  }
   p.x += (grain(vec2(p.x * .0137, p.y * .0021)).r - .5) * .55;
   p.y += (grain(vec2(p.x * .0023, p.y * .0171)).g - .5) * .4;
   vec2 c = floor(p), f = fract(p);
   float thick = .84 + .5 * (grain(vec2(c.x * .137, p.y * .0043)).b - .5);
   float k = mod(c.x - c.y, 4.);
-  // letters are satin: the white thread floats over seven and dives under one
-  float satin = mod(c.x + 3. * c.y, 8.);
-  bool warp = woven > .5 ? satin < .5 : k > .5;
+  bool warp = k > .5;
   float u = (f.x - .5) / thick * 2., v = (f.y - .5) * 2., a;
-  if (warp) {
-    float run = woven > .5 ? .5 : (3. - k + f.y) / 3.;
-    a = sqrt(max(0., 1. - u * u)) * (.60 + .40 * sin(3.14159 * clamp(run, 0., 1.)));
-  } else {
-    float run = woven > .5 ? (satin - 1. + f.x) / 7. : f.x;
-    float e = sin(3.14159 * clamp(run, 0., 1.));
-    a = sqrt(max(0., 1. - v * v * 1.1)) * (woven > .5 ? .86 + .18 * e : .30 + .24 * e);
-  }
+  if (warp) a = sqrt(max(0., 1. - u * u)) * (.60 + .40 * sin(3.14159 * clamp((3. - k + f.y) / 3., 0., 1.)));
+  else a = sqrt(max(0., 1. - v * v * 1.1)) * (.30 + .24 * sin(3.14159 * f.x));
   // cotton is hairy: fibres lie along the thread and catch light one by one
   vec4 fibre = grain(warp ? vec2(p.x * .17 + p.y * .021, p.y * .034) : vec2(p.x * .034, p.y * .17 + p.x * .021));
   a += (fibre.r - .5) * .24 + (fibre.a - .5) * .12;
@@ -75,12 +88,41 @@ vec2 weave(vec2 p, float woven) {
 
 // from the skin of a rope-dyed thread to its white middle
 vec3 indigo(float w) {
-  const vec3 raw = vec3(.0095, .0135, .029), deep = vec3(.021, .035, .076), mid = vec3(.075, .118, .200), pale = vec3(.225, .295, .390), core = vec3(.560, .610, .650);
+  const vec3 raw = vec3(.0100, .0132, .0245), deep = vec3(.0235, .0345, .0640), mid = vec3(.080, .114, .176), pale = vec3(.235, .292, .365), core = vec3(.560, .610, .650);
   w = clamp(w, 0., 1.);
   return w < .22 ? mix(raw, deep, w / .22) : w < .48 ? mix(deep, mid, (w - .22) / .26) : w < .76 ? mix(mid, pale, (w - .48) / .28) : mix(pale, core, (w - .76) / .24);
 }
 
 struct Cloth { vec3 color; vec2 tilt; float fuzz; };
+
+/** The wrong side: the same crossings seen from behind, three white threads to one blue. */
+Cloth reverse(vec2 q) {
+  vec2 p = vec2(-q.x, q.y) / PITCH;
+  float px = max(length(dFdx(p)), length(dFdy(p)));
+  float near = 1. - smoothstep(.34, .85, px), mid = 1. - smoothstep(1.1, 2.4, px);
+  float k = fract((p.x - p.y) / 4.);
+  float rib = (smoothstep(0., .25, k) - smoothstep(.75, 1., k)) * mid;
+  float slub = grain(vec2(q.x * 9., q.y * 170.)).g - .5, soil = grain(q * 6.).b;
+  Cloth o;
+  o.color = mix(vec3(.20, .245, .33), vec3(.50, .525, .555), .25 + .75 * rib) * (.92 + .5 * slub) * (.86 + .26 * soil);
+  o.tilt = vec2(0); o.fuzz = .9;
+  if (near > 0.) {
+    const float e = .16;
+    // white floats lie across, blue shows through where the warp dives
+    vec2 t = p + (grain(p * vec2(.011, .013)).rg - .5) * vec2(.4, .5);
+    vec2 c = floor(t), f = fract(t);
+    float n = mod(c.x - c.y, 4.);
+    bool blue = n < .5;
+    float v = (f.y - .5) * 2. / (.92 + .3 * (grain(vec2(c.y * .137, t.x * .004)).b - .5)), u = (f.x - .5) * 2.;
+    float a = blue ? sqrt(max(0., 1. - u * u)) * .50 : sqrt(max(0., 1. - v * v)) * (.58 + .42 * sin(3.14159 * (n - 1. + f.x) / 3.));
+    vec4 fibre = grain(blue ? vec2(t.x * .17, t.y * .034) : vec2(t.x * .034, t.y * .17));
+    a += (fibre.r - .5) * .26;
+    vec3 thread = blue ? indigo(.16 + .3 * fibre.g) * 1.3 : vec3(.60, .62, .635) * (.86 + .28 * fibre.a);
+    o.color = mix(o.color, thread * (.20 + .80 * smoothstep(-.05, .85, a)), near);
+    o.tilt = (blue ? vec2(u * .5, 0.) : vec2(0., -v * .62)) * near;
+  }
+  return o;
+}
 
 /** q: metres of cloth, y up. wear: 0 raw, 1 white. woven: 1 where the weft floats and draws letters. */
 Cloth denim(vec2 q, float wear, float woven) {
@@ -89,7 +131,6 @@ Cloth denim(vec2 q, float wear, float woven) {
   float near = 1. - smoothstep(.28, .62, px);
   float mid = 1. - smoothstep(1.1, 2.4, px);
   Cloth o;
-  // uneven yarn: long vertical streaks at several widths, the reason old denim falls in lines
   // uneven yarn: short soft slubs, never long enough to read as stripes
   float streak = (grain(vec2(q.x * 41., q.y * 9.)).r - .5) * .5 + (grain(vec2(q.x * 170., q.y * 21.)).g - .5) * .5 * (1. - smoothstep(1.4, 5., px));
   float cloud = grain(q * 4.1).b - .5;
@@ -102,9 +143,10 @@ Cloth denim(vec2 q, float wear, float woven) {
   vec3 skin = indigo(w + diag * .05 * smoothstep(0., .3, wear));
   const vec3 weft = vec3(.56, .58, .60);
   vec3 stained = mix(vec3(.10, .14, .22), weft, smoothstep(.05, .7, wear) * .75 + .08);
-  // the wrong side: white floats in slanted ribs with blue specks between them
-  vec3 wrong = mix(weft * .66, mix(weft, indigo(.42), .62) * .55, (1. - diag) * mid) * (.90 + .25 * streak);
-  o.color = mix(skin * (.80 + .16 * diag) + stained * .035, wrong, woven);
+  vec3 wrong = weft * .82;
+  // from an arm's length twill is dark ribs with grey dust between them, and no two threads are as thick
+  float rib = mix(.86, .60 + .42 * diag, mid);
+  o.color = mix(skin * rib * (1. + streak * .55 + cloud * .25) + stained * (.028 + .085 * (1. - diag) * mid), wrong, woven);
   o.tilt = vec2(0);
   o.fuzz = .5;
   if (near > 0.) {
@@ -113,8 +155,8 @@ Cloth denim(vec2 q, float wear, float woven) {
     float hx = weave(p + vec2(e, 0), woven).x, hy = weave(p + vec2(0, e), woven).x;
     // rubbing takes the crowns first; the valleys keep their blue for years
     float local = w * (.30 + .95 * smoothstep(.15, .95, h.x)) + (h.x - .62) * .16 * smoothstep(0., .12, wear);
-    float shade = .16 + .84 * smoothstep(-.05, .82, h.x);
-    vec3 blue = indigo(local) * shade * 1.25 * (1. + woven * 3.);
+    float shade = mix(.16, .34, woven) + mix(.84, .66, woven) * smoothstep(-.05, .82, h.x);
+    vec3 blue = mix(indigo(local) * 1.25, indigo(.40) * 1.6, woven) * shade;
     vec3 white = mix(mix(vec3(.10, .13, .20), weft, .16 + .69 * smoothstep(0., .6, wear)), vec3(.86, .87, .86), woven) * shade;
     vec3 c = mix(white, blue, h.y);
     o.color = mix(o.color, c, near);

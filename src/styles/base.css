@@ -396,3 +396,36 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* the next page is unrolled over this one, from the top edge down, like cloth from a bolt */
+@view-transition {
+  navigation: auto;
+}
+.top {
+  view-transition-name: top;
+}
+::view-transition-old(root) {
+  animation: 0.5s linear stay;
+}
+::view-transition-new(root) {
+  animation: 0.5s var(--cloth) unroll;
+  mix-blend-mode: normal;
+}
+@keyframes stay {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes unroll {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}

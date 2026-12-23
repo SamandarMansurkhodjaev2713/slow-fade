@@ -87,6 +87,8 @@ export class Leg {
       g.setIndex(part.index);
       const mesh = new Mesh(g, this.material);
       mesh.frustumCulled = false;
+      // first, so that the street is not worked out behind it
+      mesh.renderOrder = -1;
       this.group.add(mesh);
     }
   }
