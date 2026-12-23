@@ -18,7 +18,6 @@ abstract class Table implements Scenery {
     const u = this.stage.world.uniforms;
     u.uSun.value.set(-0.62, 0.52, 0.62).normalize();
     u.uShade.value = 0;
-    this.bench.uniforms.uView.value.z = 9;
   }
   protected async open(): Promise<void> {
     const { world } = this.stage;

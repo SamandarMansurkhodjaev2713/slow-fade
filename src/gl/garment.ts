@@ -9,9 +9,11 @@ import {
   IntType,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   Mesh,
   NearestFilter,
   NoColorSpace,
+  type PerspectiveCamera,
   type RawShaderMaterial,
   RGBAFormat,
   Texture,
@@ -43,6 +45,8 @@ export const KNEE: Spot = [1, 0.12, -0.32];
 export type Spot = readonly [piece: number, x: number, y: number];
 
 const FLAT = new Vector3();
+/** The pair of the first day stands with its back to you, like the other one next to it. */
+const TWIN = (-118 * Math.PI) / 180;
 
 /** The first months take the most dye: how far a pair has faded after so many of them. */
 export const worn = (months: number): number => (Math.max(0, months) / 24) ** 0.62;
@@ -109,6 +113,18 @@ export class Garment {
   private two: Float32Array = new Float32Array(0);
   private readonly spots = new Map<string, number>();
   private readonly parts: Mesh[] = [];
+  /** The same pair on its first day: the same tables, none of the wear. */
+  readonly double = new Group();
+  readonly fresh = {
+    uStand: { value: new Vector3() },
+    uYaw: { value: 0 },
+    uYears: { value: 0 },
+    uStep: { value: 0 },
+    uFlat: { value: 0 },
+    uMorph: { value: 0 },
+    uClose: { value: null as Texture | null },
+    uBody: { value: null as Texture | null },
+  };
 
   constructor(
     private readonly world: World,
@@ -116,13 +132,17 @@ export class Garment {
     private readonly fine: boolean,
   ) {
     this.group.visible = false;
-    world.scene.add(this.group);
+    this.double.visible = false;
+    const clean = new DataTexture(new Uint8Array(4), 1, 1);
+    clean.needsUpdate = true;
+    this.fresh.uClose.value = this.fresh.uBody.value = clean;
+    world.scene.add(this.group, this.double);
   }
   get ready(): boolean {
     return this.pack !== null;
   }
   /** Metres one round of two steps covers. */
-  static readonly STRIDE = 1.33;
+  static readonly STRIDE = 1.2;
   private steps: Fitted | null = null;
   /** The two moments of the step it is between. */
   private pair_: readonly number[] = [];
@@ -167,8 +187,7 @@ export class Garment {
 
   /** Teaches the pair to walk. Without this file it stands. */
   async learn(): Promise<void> {
-    const url = `${this.models}walk.bin`;
-    const tables = await this.ask<Shape>({ url, coarse: `${this.models}pair-far.bin` });
+    const tables = await this.ask<Shape>({ url: this.file('walk'), walk: true });
     if (!tables.length || tables[0]?.length !== this.pack?.shape[0]?.length) return;
     const sheets = tables.map(sheetOf);
     for (const sheet of sheets) {
@@ -270,6 +289,16 @@ export class Garment {
       mesh.renderOrder = -1;
       this.parts.push(mesh);
       this.group.add(mesh);
+      const twin = new Mesh(
+        geometry,
+        this.world.material(vert, [COMMON, DENIM, LIGHT, WEAR, COTTON, frag], {
+          ...this.uniforms,
+          ...this.fresh,
+        }),
+      );
+      twin.frustumCulled = false;
+      twin.renderOrder = -1;
+      this.double.add(twin);
       return mesh;
     };
     make(g, CLOTH_VERT, CLOTH_FRAG);
@@ -279,14 +308,107 @@ export class Garment {
       [g, CLOTH_VERT],
       [p, PART_VERT],
     ] as const) {
-      const cast = new Mesh(geometry, this.world.material(vert, [SHADOW_FRAG], this.uniforms));
-      cast.frustumCulled = false;
-      this.world.shadowScene.add(cast);
+      for (const own of [{}, this.fresh]) {
+        const cast = new Mesh(
+          geometry,
+          this.world.material(vert, [SHADOW_FRAG], { ...this.uniforms, ...own }),
+        );
+        cast.frustumCulled = false;
+        this.world.shadowScene.add(cast);
+        if (own !== this.fresh) continue;
+        cast.visible = false;
+        this.casts.push(cast);
+      }
     }
     this.pack = pack;
     this.measure(pack);
     this.pose('straight', 'straight', 0, 0);
   }
+
+  private readonly casts: Mesh[] = [];
+  /** Shows the pair of the first day somewhere on the street, turned like this one. */
+  pairUp(on: boolean, x = 0, z = 0): void {
+    this.double.visible = on;
+    for (const c of this.casts) c.visible = on;
+    this.fresh.uStand.value.set(x, 0, z);
+    if (on) this.fresh.uYaw.value = TWIN;
+  }
+
+  /** How far from raw blue to white a place is after two years. */
+  wornAt(spot: Spot): number {
+    const w = this.one[this.find(spot) * 4 + this.one.length / 2 + 3] ?? 0;
+    return 0.085 + (0.58 * Math.floor(w)) / 255;
+  }
+  /**
+   * How far a point of the widest cut has moved in the cut that is worn now. Rises differ by
+   * centimetres, and whatever is sewn into the waist goes with it.
+   */
+  moved(at: Vector3, out: Vector3): Vector3 {
+    const wide = this.shapes.get('wide')?.tables[0];
+    if (!wide) return out.set(0, 0, 0);
+    if (this.sewn < 0) {
+      let least = Infinity;
+      for (let k = 0; k < wide.length / 2; k += 4) {
+        const d =
+          ((wide[k] ?? 0) - at.x) ** 2 +
+          ((wide[k + 1] ?? 0) - at.y) ** 2 +
+          ((wide[k + 2] ?? 0) - at.z) ** 2;
+        if (d < least) [this.sewn, least] = [k, d];
+      }
+    }
+    const k = this.sewn;
+    const now = (axis: number): number =>
+      mix(this.one[k + axis] ?? 0, this.two[k + axis] ?? 0, this.uniforms.uMorph.value) -
+      (wide[k + axis] ?? 0);
+    return out.set(now(0), now(1), now(2));
+  }
+  private sewn = -1;
+
+  /** Which way the cloth looks at a place on the pattern, as the pair stands now. */
+  facing(spot: Spot, out: Vector3): Vector3 {
+    const k = this.find(spot) * 4 + this.one.length / 2;
+    const [c, s] = [Math.cos(this.uniforms.uYaw.value), Math.sin(this.uniforms.uYaw.value)];
+    const [x = 0, y = 0, z = 0] = this.one.subarray(k, k + 3);
+    return out.set(x * c + z * s, y, -x * s + z * c).normalize();
+  }
+  /** What the hand has touched: leg, share of the way round it, share of the way down. Null beside the pair. */
+  touch(x: number, y: number, camera: PerspectiveCamera): readonly [0 | 1, number, number] | null {
+    const { pack } = this;
+    if (!pack) return null;
+    const { cloth } = pack;
+    const m = this.view.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    ).elements;
+    const at = (i: number): number => m[i] ?? 0;
+    const { x: px, y: py, z: pz } = this.world.uniforms.uStand.value;
+    const [c, s] = [Math.cos(this.uniforms.uYaw.value), Math.sin(this.uniforms.uYaw.value)];
+    const t = this.uniforms.uMorph.value;
+    let [best, near] = [-1, Infinity];
+    for (let i = 0; i < cloth.point.length; i += 2) {
+      if ((cloth.piece[i] ?? 9) > 3) continue;
+      const k = (cloth.point[i] ?? 0) * 4;
+      const lx = mix(this.one[k] ?? 0, this.two[k] ?? 0, t);
+      const wy = mix(this.one[k + 1] ?? 0, this.two[k + 1] ?? 0, t) + py;
+      const lz = mix(this.one[k + 2] ?? 0, this.two[k + 2] ?? 0, t);
+      const wx = lx * c + lz * s + px;
+      const wz = -lx * s + lz * c + pz;
+      const w = at(3) * wx + at(7) * wy + at(11) * wz + at(15);
+      const dx = ((at(0) * wx + at(4) * wy + at(8) * wz + at(12)) / w - x) * camera.aspect;
+      const dy = (at(1) * wx + at(5) * wy + at(9) * wz + at(13)) / w - y;
+      const d = (dx * dx + dy * dy) * w * w;
+      // within a finger's width the cloth nearest to the lens is the one that is touched
+      if (d > 0.00016) continue;
+      const score = w + d * 90;
+      if (score < near) [best, near] = [i, score];
+    }
+    if (best < 0) return null;
+    const piece = cloth.piece[best] ?? 0;
+    const share = Math.min(1, Math.max(0, 1 - (cloth.flat[best * 2] ?? 0) / 0.33));
+    const v = (0.3 - (cloth.flat[best * 2 + 1] ?? 0)) / 1.06;
+    return [(piece % 2) as 0 | 1, (piece < 2 ? 2 + 44 * share : 94 - 44 * share) / 96, v];
+  }
+  private readonly view = new Matrix4();
 
   /** Which points of the knee the first screen is made of. */
   private measure(pack: Pack): void {
@@ -353,7 +475,8 @@ export class Garment {
     const straight = this.shapes.get('straight');
     const [a, b] = [this.shapes.get(from) ?? straight, this.shapes.get(to) ?? straight];
     if (!a || !b) return;
-    const one = t >= 1 ? b : a;
+    // past the end of the way the cloth is stretched a little further, and comes back
+    const one = t === 1 ? b : a;
     const u = this.uniforms;
     u.uFrom.value = one.sheets[0] ?? null;
     u.uTo.value = b.sheets[0] ?? null;
@@ -366,6 +489,7 @@ export class Garment {
 
   /** Everything about the pair that changes its shadow, in numbers. */
   get outline(): readonly number[] {
+    const { double, fresh } = this;
     const { uYaw, uMorph, uFlat, uFrom, uTo, uStep, uStepA, uStepMix } = this.uniforms;
     const names = (uFrom.value?.id ?? 0) * 1000 + (uTo.value?.id ?? 0);
     return [
@@ -374,6 +498,7 @@ export class Garment {
       names + uFlat.value / 2,
       uStep.value,
       (uStepA.value?.id ?? 0) + uStepMix.value,
+      double.visible ? fresh.uStand.value.z : 99,
     ];
   }
   /** Materials, for whoever prepares shaders ahead of time. */

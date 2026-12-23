@@ -2,6 +2,7 @@ import type { Content } from '../content/en';
 import {
   type Cut,
   CUTS,
+  BY_HEM,
   CUT_NAMES,
   isCut,
   LEGS,
@@ -104,19 +105,25 @@ function home(c: Context): string {
 <p class="vh">${t.walk.alt}</p>
 ${t.walk.stops
   .map(
-    (s, i) => `<article class="stop s${i}" data-at="m${s.months}"><div class="words">
+    (
+      s,
+      i,
+    ) => `<article class="stop s${i}" data-at="m${s.months}"><div class="words${s.months === 18 ? ' tape' : ''}">
 <p class="month"><b>${s.months}</b> ${t.walk.unit(s.months)}</p><h2>${s.title}</h2><p>${s.text}</p></div>${still(`m${s.months}`, '')}</article>`,
   )
   .join('')}
 </section>
 <section class="stop why" id="why" data-at="why"><div class="words tape"><h2>${t.why.title}</h2><p>${t.why.text}</p><p><a class="line" href="${link('mill')}">${t.why.link}</a></p></div>${still('thread', t.why.alt)}</section>
-<section class="cuts" id="cuts" aria-label="${t.cuts.title}">
-${CUT_NAMES.map(
+<section class="stop cuts" id="cuts" data-at="cuts" data-stay aria-label="${t.cuts.title}">
+<div class="pull" data-pull aria-hidden="true"></div>
+<div class="words"><div class="racks">
+${BY_HEM.map(
   (
     k,
-  ) => `<article class="stop cut ${k}" id="${k}" data-at="${k}"><div class="words"><h2>${t.cuts.names[k]}</h2><p>${t.cuts.texts[k]}</p>
-<p class="price">${t.cuts.from(CUTS[k].price)}</p>${patch(link(k), t.cuts.look[k])}</div>${still(k, t.cuts.alts[k])}</article>`,
+  ) => `<article class="cut${k === 'straight' ? ' on' : ''}" id="${k}" data-cut="${k}"><h2>${t.cuts.names[k]}</h2><p>${t.cuts.texts[k]}</p>
+<p class="price">${t.cuts.from(CUTS[k].price)}</p>${patch(link(k), t.cuts.look[k])}${still(k, t.cuts.alts[k])}</article>`,
 ).join('')}
+</div><label class="hem"><span>${t.cuts.pull}</span><output data-hem>${t.cuts.hem(CUTS.straight.hem)}</output><input type="range" min="0" max="2" step="0.01" value="1" data-hems></label></div>
 </section>
 <section class="stop inside" id="inside" data-at="label"><div class="words tape"><h2>${t.label.title}</h2><p data-label-text data-none="${t.label.none}">${t.label.text}</p>
 <fieldset><legend>${t.label.waist}</legend><div class="sizes">${options('w', WAISTS, 32)}</div></fieldset>

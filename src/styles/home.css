@@ -57,7 +57,7 @@
 }
 .stop {
   position: relative;
-  min-height: 190svh;
+  min-height: 200svh;
   display: flex;
   align-items: flex-start;
   /* the words are hung early, so they are already still when the camera arrives */
@@ -84,6 +84,9 @@
   pointer-events: none;
   transition-duration: 0.12s;
 }
+.thrown .stop .words {
+  transition: none !important;
+}
 .month {
   position: absolute;
   clip-path: inset(50%);
@@ -100,8 +103,94 @@
 /* on the right the wall runs away from you, and the clear part of it is higher up */
 .s1 .words,
 .s3 .words,
-.taper .words {
+.s4 .words {
   top: 38svh;
+}
+.s3 .words {
+  padding: 1.7rem 2.2rem 1.7rem;
+}
+/* the pair can be rubbed with a finger going sideways; up and down still turns the page */
+.live .walk {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.live .walk .words {
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* three cuts, one place: a leg is pulled out or in, and the ticket is the ticket of the nearest cut */
+.cuts {
+  min-height: 330svh;
+}
+.pull {
+  display: none;
+}
+.live .pull {
+  display: block;
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+.racks {
+  display: grid;
+  width: 100%;
+}
+.cut {
+  grid-area: 1 / 1;
+  display: grid;
+  gap: 1.1rem;
+  align-content: end;
+  justify-items: start;
+}
+.cut > p {
+  font-weight: 600;
+  max-width: 30rem;
+  font-size: clamp(1.2rem, 1.5vw, 1.4rem);
+  line-height: 1.42;
+}
+.cut > .price {
+  font-weight: 700;
+}
+.live .cut {
+  transition:
+    opacity 0.16s linear,
+    translate 0.24s var(--cloth),
+    visibility 0s;
+}
+.live .cut:not(.on) {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 0.6rem;
+  transition:
+    opacity 0.08s linear,
+    visibility 0s 0.08s;
+}
+.hem {
+  display: none;
+}
+.live .hem {
+  width: min(100%, 27rem);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 1rem;
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+/* a tailor's tape: a mark every centimetre, a long one every five */
+.live .hem input {
+  grid-column: 1 / -1;
+  height: 3.25rem;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 25%) 0 0 / 100% 0.95rem
+      no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 5%) 0 0 / 100% 0.55rem
+      no-repeat,
+    linear-gradient(#f0cf7e, #e6bd5d);
+  border-radius: 2px;
+  box-shadow: 0 2px 5px rgb(10 16 36 / 0.3);
+  touch-action: none;
 }
 .why .words,
 .inside .words {
@@ -127,7 +216,7 @@
 }
 .s1,
 .s3,
-.taper {
+.s4 {
   justify-content: flex-end;
   padding-right: max(var(--edge), 6vw);
 }
@@ -146,11 +235,14 @@
   .stop,
   .s1,
   .s3,
-  .taper {
+  .s4 {
     align-items: flex-end;
     justify-content: flex-start;
     min-height: 170svh;
     padding: 0 0.9rem 26svh;
+  }
+  .cuts {
+    min-height: 300svh;
   }
   .words {
     width: 100%;
@@ -166,8 +258,80 @@
   .stop .words > p {
     font-size: 1.125rem;
   }
+  /* the last ticket goes up with the page, and the footer never cuts through it */
+  .live .inside {
+    padding-bottom: 0.9rem;
+  }
+  .live .inside .words {
+    position: sticky;
+    inset: auto;
+    bottom: max(0.9rem, env(safe-area-inset-bottom));
+    width: 100%;
+  }
+  /* two pictures speak for themselves: a line is enough */
+  .live :is(.s0, .s3) .words {
+    right: auto;
+  }
+  .live :is(.s0, .s3) .words > p {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  /* name and price in one line, then the tape under the thumb, then the way in */
+  .live .cut {
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 0.6rem 1rem;
+  }
+  .live .cut > p:not(.price) {
+    display: none;
+  }
+  .live .cut > .price {
+    font-size: 1.25rem;
+  }
+  .live .cut > .patch {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+  .live .hem {
+    order: -1;
+    width: 100%;
+    font-size: 1.0625rem;
+  }
+  /* the label is the picture here: sizes go in one row that slides under the thumb */
+  .live .inside .words {
+    grid-template-columns: auto 1fr;
+    gap: 0.6rem 1rem;
+    align-items: end;
+  }
+  .live .inside .words > :is(h2, p, fieldset:nth-of-type(1)) {
+    grid-column: 1 / -1;
+  }
+  .live .inside h2 {
+    font-size: 1.9rem;
+  }
+  .live .inside fieldset {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .live .inside fieldset:nth-of-type(1) .sizes {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    mask: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+    padding-right: 1.75rem;
+  }
+  .live .inside .patch {
+    justify-self: stretch;
+    padding-inline: 0.5rem 0.7rem;
+    gap: 0.5rem;
+    font-size: 1.0625rem;
+  }
   /* the ticket lies under the thumb and never rides up over the pair; the footer slides over it */
-  .live .stop .words {
+  .live .stop:not(.inside) .words {
     position: fixed;
     inset: auto 0.9rem max(0.9rem, env(safe-area-inset-bottom));
     width: auto;
@@ -223,8 +387,23 @@
     transform: none;
     width: auto;
   }
-  & :is(.s1, .s3, .taper) .words {
+  & :is(.s1, .s3, .s4) .words {
     order: 2;
+  }
+  & .cuts {
+    display: block;
+  }
+  & .racks {
+    gap: clamp(2rem, 6vw, 5rem);
+  }
+  & .cut {
+    grid-area: auto;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 1.1rem clamp(1.5rem, 5vw, 5rem);
+    align-content: center;
+  }
+  & .cut .still {
+    grid-area: 1 / 2 / 6 / 2;
   }
   & .stop .still img {
     height: auto;
@@ -235,8 +414,12 @@
   }
 }
 @media (max-width: 860px) {
-  :is(html:not(.js), .flat) .stop {
+  :is(html:not(.js), .flat) :is(.stop, .cut) {
     grid-template-columns: 1fr;
+  }
+  :is(html:not(.js), .flat) .cut .still {
+    grid-area: auto;
+    order: -1;
   }
   :is(html:not(.js), .flat) .stop .words {
     order: 2;

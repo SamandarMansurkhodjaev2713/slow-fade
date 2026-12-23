@@ -6,6 +6,8 @@ export const CUTS = {
 } as const;
 export type Cut = keyof typeof CUTS;
 export const CUT_NAMES = Object.keys(CUTS) as Cut[];
+/** From the narrowest hem to the widest: the order in which one turns into another. */
+export const BY_HEM = ['taper', 'straight', 'wide'] as const satisfies readonly Cut[];
 export const isCut = (v: unknown): v is Cut => CUT_NAMES.some((c) => c === v);
 
 export const WAISTS = [28, 29, 30, 31, 32, 33, 34, 36, 38] as const;

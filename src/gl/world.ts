@@ -119,6 +119,16 @@ export class World {
     uCell: { value: -9 },
     uTime: { value: 0 },
     uShade: { value: 1 },
+    /** How much of the picture is the white middle of a thread. */
+    uMilk: { value: 0 },
+    /** Night, the lamp over the pavement nearest to the pair, and its light at arm's length. */
+    uNight: { value: 0 },
+    uLamp: { value: new Vector3(1.35, 2.9, 0) },
+    uLampColor: { value: new Vector3() },
+    /** Snow on the slabs, dry leaves on them, and how freshly the whole wall has been limed. */
+    uGround: { value: new Vector3(0, 0, 0) },
+    uThings: { value: null as Texture | null },
+    uFeet2: { value: new Vector4(99, 99, 99, 99) },
     uShadow: { value: null as Texture | null },
     uShadowMatrix: { value: new Matrix4() },
     uHasShadow: { value: 0 },
@@ -282,7 +292,9 @@ export class World {
   private readonly bias = new Matrix4().fromArray([
     0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1,
   ]);
-  private readonly cast = new Float64Array(11);
+  /** Metres the sun looks at besides the pair, towards the one beside it. */
+  spread = 0;
+  private readonly cast = new Float64Array(13);
   private skipped = 0;
   /**
    * `shape` is whatever else decides how the pair looks to the sun. While nothing of it changes, only
@@ -290,7 +302,9 @@ export class World {
    */
   castShadow(...shape: readonly number[]): void {
     const { sunCamera, uniforms, renderer, shadow } = this;
-    const { x, y, z } = uniforms.uStand.value;
+    const { spread } = this;
+    const { x, y, z: stood } = uniforms.uStand.value;
+    const z = stood + spread / 2;
     let same = true;
     [x, y, z, ...uniforms.uSun.value, ...shape].forEach((v, i) => {
       if (this.cast[i] !== v) same = false;
@@ -301,6 +315,12 @@ export class World {
       return;
     }
     this.skipped = 1;
+    const half = 0.66 + spread / 2;
+    if (sunCamera.right !== half) {
+      sunCamera.right = sunCamera.top = half;
+      sunCamera.left = sunCamera.bottom = -half;
+      sunCamera.updateProjectionMatrix();
+    }
     sunCamera.position.copy(uniforms.uSun.value).multiplyScalar(2.4).add({ x, y: 0.54, z });
     sunCamera.lookAt(x, 0.54, z);
     sunCamera.updateMatrixWorld();

@@ -9,6 +9,7 @@ import type { Home } from './gl/home';
 import { isCut } from './state/cuts';
 import { marks } from './state/marks';
 import { bindSize } from './state/size';
+import { Hem } from './ui/hem';
 import { startLost } from './ui/lost';
 import { startMill } from './ui/mill';
 import { startOrder } from './ui/order';
@@ -110,6 +111,7 @@ if (main && canvas && page === 'lost') startLost(main, canvas, able, () => sound
 if (main && page === 'home') {
   let home: Home | null = null;
   bindSize(main, () => home?.relabel());
+  const hem = new Hem(main, { pull: (to) => home?.pull(to) });
   const hint = document.querySelector<HTMLElement>('[data-hint]');
   let state = marks.returning ? 'back' : matchMedia('(pointer: coarse)').matches ? 'touch' : '';
   const tell = (): void => {
@@ -137,6 +139,7 @@ if (main && page === 'home') {
           tell();
         },
         sound: (what, force) => sound.play(what, force),
+        hem: (at) => hem.show(at),
       });
     });
 }

@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://127.0.0.1:${port}/`, trace: 'retain-on-failure' },
   webServer: {
-    command: `npx vite preview --port ${port} --strictPort --host 127.0.0.1 --bypass-lock`,
+    command: `npx vite preview --outDir ${process.env.OUT ?? 'dist'} --port ${port} --strictPort --host 127.0.0.1 --bypass-lock`,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
   },

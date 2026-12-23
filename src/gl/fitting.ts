@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { onLanguage } from '../content';
 import { follow, smooth } from '../motion/ease';
 import type { Cut } from '../state/cuts';
-import { Director } from './director';
+import { Director, season } from './director';
 import { Garment, worn } from './garment';
 import { Signs } from './print';
 import { type Scenery, Stage } from './stage';
@@ -109,9 +109,9 @@ export class Fitting implements Scenery {
     }
     this.turn = Math.min(1, this.turn + dt * (calm ? 99 : 3.2));
     u.uSignMix.value = 1 - smooth(this.turn);
-    const season = 0.5 + 0.5 * Math.cos((this.aged / 12) * 2 * Math.PI);
-    u.uSeason.value = season;
-    u.uSun.value.set(0.56, 0.28 + 0.05 * season, 0.78).normalize();
+    const leaf = season(this.aged, u.uGround.value);
+    u.uSeason.value = leaf;
+    u.uSun.value.set(0.56, 0.28 + 0.05 * leaf, 0.78).normalize();
     pair.pose('straight', this.cut, 1, 0);
     // a narrow frame steps back, so that the pair never touches its edges
     const far = 3.15 * Math.max(1, 0.6 / (width / height));

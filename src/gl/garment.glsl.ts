@@ -211,6 +211,12 @@ void main() {
     vec2 t = vec2(q.x * .555 + q.y * .832, q.x * .832 - q.y * .555);
     w += edges * (.45 + 1.1 * smoothstep(.30, .72, grain(vec2(t.x * 17., t.y * 96.)).g * .7 + grain(q * 60.).b * .3));
   }
+  if (vPiece < 4) {
+    // where the visitor has rubbed the pair itself: columns round the leg, rows down it
+    float share = clamp(1. - vFlat.x / .33, 0., 1.);
+    float rubbed_ = texture(uBody, vec2(((vPiece < 2 ? 2. + 44. * share : 94. - 44. * share) / 96. + float(vPiece % 2)) * .5, (.3 - vFlat.y) / 1.06)).r;
+    if (rubbed_ > 0.) w += rubbed_ * .85 * (.35 + 1.1 * smoothstep(.30, .72, grain(vec2((q.x * .555 + q.y * .832) * 17., (q.x * .832 - q.y * .555) * 96.)).g * .6 + grain(q * 60.).b * .4));
+  }
   // where the visitor has rubbed the first screen
   vec2 k = q - uKnee;
   float words = 0., halo = 0.;

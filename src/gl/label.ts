@@ -43,7 +43,16 @@ export class Label {
   private readonly canvas = document.createElement('canvas');
   readonly texture: CanvasTexture;
   readonly mesh: Mesh;
-  constructor(world: World, pair: Garment) {
+  /** Where it is caught under the waistband of the widest cut. */
+  private readonly place = new Vector3(-0.0005, 0.985, -0.1085);
+  private readonly at = { value: this.place.clone() };
+  /** How far the waist of the present cut is from there: the lens that looks at the label needs it too. */
+  readonly off = new Vector3();
+  constructor(
+    world: World,
+    private readonly garment: Garment,
+  ) {
+    const pair = garment;
     this.canvas.width = W;
     this.canvas.height = H;
     this.texture = texture(this.canvas);
@@ -53,7 +62,7 @@ export class Label {
       {
         uYaw: pair.uniforms.uYaw,
         uLabelMap: { value: this.texture },
-        uAt: { value: new Vector3(-0.0005, 0.985, -0.1085) },
+        uAt: this.at,
         uSize: { value: new Vector2(...SIZE) },
       },
     );
@@ -62,6 +71,10 @@ export class Label {
     this.mesh.renderOrder = -1;
     this.mesh.visible = false;
     world.scene.add(this.mesh);
+  }
+  /** Moves with the waist while the cut changes. */
+  hang(): void {
+    this.at.value.copy(this.place).add(this.garment.moved(this.place, this.off));
   }
   embroider(): void {
     const g = this.canvas.getContext('2d');

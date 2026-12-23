@@ -117,3 +117,233 @@ export class Signs {
       }
   }
 }
+
+/** What stands between the numbers. Each picture is 1.4 metres of wall and 2.1 metres up from the slabs. */
+export const THINGS = 5;
+export function things(scale: number): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  const [w, h] = [1.4, 2.1];
+  canvas.width = Math.round(w * scale * THINGS);
+  canvas.height = Math.round(h * scale);
+  const g = canvas.getContext('2d');
+  if (!g) return texture(canvas);
+  const noise = (n: number): number => (((Math.sin(n * 127.1) * 43758.5453) % 1) + 1) % 1;
+  /** Metres from the middle of the thing and up from the pavement. */
+  const box = (
+    x: number,
+    y: number,
+    bw: number,
+    bh: number,
+    fill: string | CanvasGradient,
+  ): void => {
+    g.fillStyle = fill;
+    g.fillRect(x, -y - bh, bw, bh);
+  };
+  const at = (i: number): void =>
+    g.setTransform(scale, 0, 0, scale, (i + 0.5) * w * scale, h * scale);
+  /** Sunk into the wall: shade from above and from the left, a lit sill. */
+  const recess = (x: number, y: number, bw: number, bh: number): void => {
+    box(x - 0.035, y, bw + 0.07, bh + 0.035, '#8b8f96');
+    box(x, y, bw, bh, '#23262c');
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = `rgb(8 10 16 / ${0.12 * (1 - i / 14)})`;
+      g.fillRect(x - 0.05, -y - bh - 0.035, bw + 0.1, 0.035 + i * 0.006);
+    }
+  };
+  const soft = (x: number, y: number, bw: number, bh: number, dark: number): void => {
+    const s = g.createLinearGradient(0, -y - bh, 0, -y);
+    s.addColorStop(0, `rgb(6 8 14 / ${dark})`);
+    s.addColorStop(1, 'rgb(6 8 14 / 0)');
+    box(x, y, bw, bh, s);
+  };
+  /** Paint that has been out for years: it is gone in long flakes along the grain. */
+  const worn = (
+    x: number,
+    y: number,
+    bw: number,
+    bh: number,
+    bare: string,
+    n: number,
+    seed: number,
+  ): void => {
+    for (let i = 0; i < n; i++) {
+      const [a, b, c] = [noise(seed + i), noise(seed + i + 0.31), noise(seed + i + 0.67)];
+      g.globalAlpha = 0.25 + 0.6 * c;
+      g.fillStyle = bare;
+      g.beginPath();
+      // ends are drawn out to a point: paint lets go along the grain, not in squares
+      const [cx, cy] = [x + a * bw, -y - b ** 1.9 * bh];
+      const [wide, long] = [0.0015 + 0.005 * c * c, 0.008 + 0.05 * noise(i + seed * 3)];
+      for (let k = 0; k < 10; k++) {
+        const turn = (k / 10) * Math.PI * 2;
+        const rough = 0.65 + 0.7 * noise(i * 11 + k);
+        g.lineTo(cx + Math.cos(turn) * wide * rough, cy + Math.sin(turn) * long * rough);
+      }
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  };
+
+  // a plank door, blue once
+  at(0);
+  recess(-0.46, 0.05, 0.92, 2.02);
+  box(-0.56, 0, 1.12, 0.055, '#9a9da3');
+  for (let i = 0; i < 6; i++) {
+    const x = -0.44 + i * 0.147;
+    const blue = ['#31486e', '#2b4166', '#37507a', '#2e456b', '#334b72', '#2a3f62'][i] ?? '#31486e';
+    box(x, 0.06, 0.143, 1.98, blue);
+    box(x + 0.139, 0.06, 0.006, 1.98, '#0d1424');
+    box(x, 0.06, 0.004, 1.98, '#5b75a3');
+    worn(x, 0.06, 0.135, 1.6, '#8d8578', 60, i * 77 + 3);
+  }
+  for (const y of [0.36, 1.62]) {
+    box(-0.44, y, 0.56, 0.055, '#1b1f28');
+    box(-0.44, y + 0.045, 0.56, 0.008, '#59606e');
+    for (let i = 0; i < 4; i++) box(-0.4 + i * 0.15, y + 0.02, 0.018, 0.018, '#6f7684');
+  }
+  box(0.3, 0.96, 0.05, 0.15, '#7a4423');
+  box(0.305, 1.02, 0.115, 0.022, '#c98a5a');
+  box(-0.12, 1.02, 0.24, 0.05, '#15181f');
+  box(-0.12, 1.058, 0.24, 0.012, '#7e8693');
+  soft(-0.46, 1.4, 0.92, 0.67, 0.55);
+
+  // shutters, closed for the winter
+  at(1);
+  box(-0.62, 0.5, 1.24, 0.07, '#a7aab0');
+  box(-0.62, 0.485, 1.24, 0.018, '#565b64');
+  recess(-0.54, 0.57, 1.08, 1.45);
+  for (const side of [-1, 1]) {
+    const x = side < 0 ? -0.53 : 0.005;
+    box(x, 0.58, 0.525, 1.43, '#6d3b1f');
+    box(x, 0.58, 0.006, 1.43, '#a8693f');
+    box(x + 0.519, 0.58, 0.006, 1.43, '#2b1409');
+    for (let i = 0; i < 24; i++) {
+      const y = 0.66 + i * 0.054;
+      const s = g.createLinearGradient(0, -y - 0.05, 0, -y);
+      s.addColorStop(0, '#94552e');
+      s.addColorStop(0.72, '#5b2f17');
+      s.addColorStop(1, '#180b05');
+      box(x + 0.06, y, 0.405, 0.05, s);
+    }
+    worn(x + 0.02, 0.6, 0.48, 1.2, '#b9a58d', 110, side * 31 + 50);
+    for (const y of [0.78, 1.7]) box(side < 0 ? x : x + 0.4, y, 0.125, 0.04, '#1a1c22');
+  }
+  box(-0.06, 1.2, 0.12, 0.022, '#23262e');
+  soft(-0.54, 1.5, 1.08, 0.52, 0.5);
+
+  // the workshop: by day a dark window, by night somebody is still sewing
+  for (const night of [false, true]) {
+    at(night ? 3 : 2);
+    box(-0.62, 0.36, 1.24, 0.07, '#a7aab0');
+    box(-0.62, 0.345, 1.24, 0.018, '#565b64');
+    recess(-0.56, 0.43, 1.12, 1.6);
+    const glow = g.createLinearGradient(0, -2.03, 0, -0.43);
+    if (night) {
+      glow.addColorStop(0, '#ffe3a8');
+      glow.addColorStop(0.3, '#ffc874');
+      glow.addColorStop(1, '#c97a2c');
+    } else {
+      glow.addColorStop(0, '#4b5564');
+      glow.addColorStop(0.4, '#232a36');
+      glow.addColorStop(1, '#10141c');
+    }
+    box(-0.52, 0.47, 1.04, 1.52, glow);
+    const ink = night ? '#2a1408' : '#0b0e15';
+    if (night) {
+      const lamp = g.createRadialGradient(0.16, -1.42, 0.02, 0.16, -1.42, 0.75);
+      lamp.addColorStop(0, 'rgb(255 250 225 / 1)');
+      lamp.addColorStop(0.25, 'rgb(255 226 160 / .75)');
+      lamp.addColorStop(1, 'rgb(255 190 100 / 0)');
+      box(-0.52, 0.47, 1.04, 1.52, lamp);
+    }
+    // a rail with two pairs on it
+    box(-0.52, 1.62, 1.04, 0.014, ink);
+    g.fillStyle = night ? '#1b2036' : ink;
+    for (const x of [-0.4, -0.17]) {
+      g.beginPath();
+      for (const [a, b] of [
+        [0, 1.6],
+        [0.17, 1.6],
+        [0.185, 1.3],
+        [0.165, 0.86],
+        [0.1, 0.86],
+        [0.09, 1.25],
+        [0.075, 0.86],
+        [0.01, 0.86],
+        [-0.012, 1.3],
+      ] as const)
+        g.lineTo(x + a, -b);
+      g.fill();
+      box(x + 0.05, 1.6, 0.012, 0.05, ink);
+      box(x + 0.12, 1.6, 0.012, 0.05, ink);
+    }
+    // the machine on its table
+    g.fillStyle = ink;
+    box(-0.52, 0.47, 1.04, 0.2, ink);
+    box(-0.02, 0.67, 0.44, 0.035, ink);
+    box(0.32, 0.7, 0.075, 0.23, ink);
+    box(0.02, 0.86, 0.36, 0.075, ink);
+    box(0.02, 0.73, 0.055, 0.16, ink);
+    box(0.042, 0.69, 0.01, 0.06, ink);
+    for (const [x, y, r] of [
+      [0.415, 0.9, 0.055],
+      [0.25, 0.975, 0.022],
+    ] as const) {
+      g.beginPath();
+      g.arc(x, -y, r, 0, 7);
+      g.fill();
+    }
+    box(0.245, 0.93, 0.01, 0.1, ink);
+    if (!night) {
+      // the sky across the glass
+      g.fillStyle = 'rgb(170 190 215 / .16)';
+      g.beginPath();
+      for (const [a, b] of [
+        [-0.52, 1.1],
+        [0.3, 1.99],
+        [0.52, 1.99],
+        [0.52, 1.72],
+        [-0.3, 0.67],
+        [-0.52, 0.67],
+      ] as const)
+        g.lineTo(a, -b);
+      g.fill();
+    }
+    // iron glazing bars
+    for (const x of [-0.52, -0.183, 0.153, 0.49]) box(x, 0.47, 0.03, 1.52, '#1d2129');
+    for (const y of [0.47, 0.975, 1.48, 1.96]) box(-0.52, y, 1.04, 0.03, '#1d2129');
+    for (const x of [-0.52, -0.183, 0.153, 0.49])
+      box(x, 0.47, 0.005, 1.52, night ? '#8a5524' : '#59606c');
+    if (!night) soft(-0.56, 1.6, 1.12, 0.43, 0.5);
+  }
+
+  // a drainpipe, and the stain it has made
+  at(4);
+  const stain = g.createLinearGradient(-0.22, 0, 0.26, 0);
+  stain.addColorStop(0, 'rgb(70 76 84 / 0)');
+  stain.addColorStop(0.5, 'rgb(60 68 72 / .5)');
+  stain.addColorStop(1, 'rgb(70 76 84 / 0)');
+  box(-0.22, 0, 0.48, 1.5, stain);
+  const round = g.createLinearGradient(-0.055, 0, 0.055, 0);
+  for (const [k, c] of [
+    [0, '#3c4550'],
+    [0.28, '#aab3bd'],
+    [0.45, '#8c96a2'],
+    [0.8, '#3a424d'],
+    [1, '#1d2229'],
+  ] as const)
+    round.addColorStop(k, c);
+  box(0.055, 0.1, 0.05, 2.0, 'rgb(10 14 22 / .42)');
+  box(-0.055, 0.12, 0.11, 1.98, round);
+  g.save();
+  g.translate(0, -0.13);
+  g.rotate(-0.55);
+  box(-0.055, -0.1, 0.11, 0.17, round);
+  g.restore();
+  for (const y of [0.55, 1.55]) {
+    box(-0.085, y, 0.17, 0.045, '#59616c');
+    box(-0.085, y + 0.036, 0.17, 0.009, '#b7bfc9');
+  }
+  worn(-0.05, 0.12, 0.09, 1.7, '#7a4a2c', 70, 9);
+  return texture(canvas);
+}

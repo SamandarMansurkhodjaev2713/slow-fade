@@ -11,6 +11,14 @@ const BODY: Hold = { at: [0, 0.5, 0] };
 
 const isSpot = (hold: Hold): hold is Spot => Array.isArray(hold);
 
+/** What lies on the slabs so many months after a June: snow in winter, dry leaves from autumn on. */
+export function season(months: number, ground: Vector3): number {
+  const turn = months % 12;
+  ground.x = smooth(span(turn, 4.3, 5.6)) * (1 - smooth(span(turn, 7, 8.6)));
+  ground.y = smooth(span(turn, 1, 3.2)) * (1 - 0.6 * smooth(span(turn, 8, 11)));
+  return 0.5 + 0.5 * Math.cos((months / 12) * 2 * Math.PI);
+}
+
 /** Turns the pair, the sun and the camera from one set-up to the next. */
 export class Director {
   private readonly a = new Vector3();
@@ -35,7 +43,15 @@ export class Director {
   }
 
   /** `walk`: how much of the pair is walking. Then it turns along the wall, a little towards the lens, and the lens steps back to see it whole. */
-  frame(from: Shot, to: Shot, t: number, room: number, lean = 0, walk = 0): void {
+  frame(
+    from: Shot,
+    to: Shot,
+    t: number,
+    room: number,
+    lean = 0,
+    walk = 0,
+    off?: readonly [by: Vector3, to: boolean, from: boolean],
+  ): void {
     // a tall screen has no room for a stride from the side: there it comes towards the lens
     const tall = this.world.camera.aspect < 0.9;
     const { a, b } = this;
@@ -46,18 +62,21 @@ export class Director {
       (mix(mix(from.yaw, to.yaw, k), tall ? 50 : 24, walk) + lean * free) * RAD;
     this.held(from.hold, a);
     this.held(to.hold, b);
+    // what it looks at may sit higher or lower on this cut (only ever across the pair's own axis)
+    if (off?.[1]) b.y += off[0].y;
+    if (off?.[2]) a.y += off[0].y;
     a.lerp(b, k).lerp(this.held(BODY, b), walk);
     this.sun(from, to, k);
     // distance changes in proportion, the way an eye judges it; between two close-ups it steps back
     const near = Math.max(from.far, to.far) < 1.2 ? 0.45 : 0;
     const far = (s: Shot): number => s.far * (s.far > 1.5 ? room : 1);
     const close = log(far(from), far(to), k) + near * Math.sin(Math.PI * k) * (1 - walk);
-    const r = mix(close, Math.max(close, tall ? 3.5 : 2.3 * room), walk);
+    const r = mix(close, Math.max(close, tall ? 2.5 : 2.3 * room), walk);
     this.stand(a, mix(from.angle, to.angle, k), mix(from.rise, to.rise, k), r);
     this.lens(
       mix(from.fov, to.fov, k),
-      mix(from.shift[0], to.shift[0], k),
-      mix(from.shift[1], to.shift[1], k),
+      mix(from.shift[0], to.shift[0], k) * (1 - walk * (tall ? 1 : 0)),
+      mix(mix(from.shift[1], to.shift[1], k), 0.03, tall ? walk : 0),
       r,
     );
     this.world.uniforms.uBlur.value = mix(mix(from.blur, to.blur, k), 0.3, walk);

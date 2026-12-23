@@ -1,5 +1,3 @@
-import { dress } from './walk';
-
 /**
  * A sewn pair as the pattern cutter packed it: points of the simulated cloth, the flat pattern they
  * were cut from, and everything a machinist adds. Added parts know which three points they hang on,
@@ -104,9 +102,10 @@ export interface Bare {
   /** Rubbed by the world, and crest or hollow of a fold: two numbers a point. */
   readonly worn: Uint8Array;
 }
+/** A file of moves alone leaves out what it shares with the pair that was opened first. */
 function bare({ head, read }: File): Bare {
   const { points: count, phases } = head;
-  const parent = read('parent');
+  const parent = head.blocks['parent'] || !first ? read('parent') : first.parent;
   const steps = read('points');
   const points = new Float32Array(phases * count * 3);
   const sum = new Int32Array(count * 3);
@@ -128,6 +127,7 @@ function bare({ head, read }: File): Bare {
   const open = new Uint8Array(phases * count);
   for (let i = 0; i < ao.length; i++)
     open[i] = Math.min(252, ((i >= count ? (open[i - count] ?? 0) / 4 : 0) + (ao[i] ?? 0)) * 4);
+  if (!head.blocks['fade'] && first) return { points, open, worn: first.bare.worn };
   const fade = read('fade');
   const worn = new Uint8Array(count * 2);
   for (let i = 0; i < count; i++) worn.set([fade[i] ?? 0, fade[count + i] ?? 128], i * 2);
@@ -145,7 +145,8 @@ export interface Pattern {
   readonly corners: Uint16Array;
 }
 /** The pair that was opened first. Kept for the cuts and the steps that come later. */
-let first: { readonly pattern: Pattern; readonly bare: Bare } | null = null;
+let first: { readonly pattern: Pattern; readonly bare: Bare; readonly parent: Int32Array } | null =
+  null;
 
 function tables({ points, open, worn }: Bare, corners: Uint16Array): Shape {
   const count = worn.length / 2;
@@ -196,15 +197,9 @@ function settled(steps: Bare): Bare {
   }
   return steps;
 }
-/** Twelve moments of a step. They were worked out on the coarse pair; a fine one is hung on them. */
-export async function loadWalk(url: string, coarse: string): Promise<Shape> {
-  if (!first) return [];
-  const { pattern, bare: still } = first;
-  const steps = settled(bare(await unpack(url)));
-  if (steps.worn.length / 2 === pattern.count) return tables(steps, pattern.corners);
-  const file = await unpack(coarse);
-  return tables(dress(pattern, still, patternOf(file), bare(file), steps), pattern.corners);
-}
+/** The moments of a walk, one round of two steps. */
+export const loadWalk = async (url: string): Promise<Shape> =>
+  first ? tables(settled(bare(await unpack(url))), first.pattern.corners) : [];
 /** Rows of a table become columns: x x x y y y z z z to xyz xyz xyz. */
 function woven<T extends { [i: number]: number }>(
   { read }: File,
@@ -247,7 +242,7 @@ export async function loadPack(url: string): Promise<Pack> {
   const file = await unpack(url);
   const { head, read } = file;
   const pattern = patternOf(file);
-  first = { pattern, bare: bare(file) };
+  first = { pattern, bare: bare(file), parent: read('parent') };
   const kind = Uint8Array.from(read('pmat'));
   const m = kind.length;
   const smat = read('smat');

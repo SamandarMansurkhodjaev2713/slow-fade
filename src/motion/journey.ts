@@ -3,6 +3,10 @@ import { clamp, smooth } from './ease';
 /** Where the page is between its marked places: 2.5 is half way from the third place to the fourth. */
 export class Journey {
   private tops: number[] = [];
+  /** Pixels a place lasts on either side of its middle, for those where the hand has something to do. */
+  private stays: number[] = [];
+  private high = innerHeight;
+  private said = 0;
   private readonly places: HTMLElement[];
   readonly names: readonly string[];
 
@@ -31,13 +35,16 @@ export class Journey {
   } | null)[] = [];
   measure(): void {
     const y = scrollY;
-    const foot = document.querySelector<HTMLElement>('.foot')?.offsetTop ?? Infinity;
+    this.high = innerHeight;
     // a place is reached when its text stands in the middle of the screen
     this.tops = this.places.map((p, i) => {
       if (!i) return 0;
       const r = p.getBoundingClientRect();
       return r.top + y + (r.height - innerHeight) / 2;
     });
+    this.stays = this.places.map((p) =>
+      p.dataset['stay'] === undefined ? 0 : Math.max(0, (p.offsetHeight - innerHeight * 1.7) / 2),
+    );
     this.texts = this.places.map((p, i) => {
       const el = p.querySelector<HTMLElement>('.words');
       if (!el) return null;
@@ -55,10 +62,11 @@ export class Journey {
         top,
         right: left + width,
         bottom: top + height,
-        // a ticket that lies still leaves before the footer can cut through its lines
+        // a ticket that lies still leaves before the next thing can cut through its lines; the last one
+        // goes up with the page, over a picture that has come to rest
         reach:
-          style.position === 'fixed'
-            ? foot - innerHeight + 110 - (this.tops[i] ?? 0)
+          i === this.places.length - 1 || style.position === 'fixed'
+            ? Infinity
             : Math.max(40, (p.offsetHeight - innerHeight) / 2 + 2),
         on: this.texts[i]?.on ?? true,
       };
@@ -66,11 +74,28 @@ export class Journey {
   }
   /**
    * Words are read standing still and leave before the camera moves on, so they never run over the
-   * pair. The two nearest are reported: the wall keeps a clean patch behind them.
+   * pair. They go by the page alone: however fast it is thrown, and whatever the camera is still busy
+   * with, the words of the place where it stops are there.
    */
-  speak(
+  speak(y: number): void {
+    const at = this.at(y);
+    // after a throw they are simply there: no time is spent on coming in
+    if (Math.abs(at - this.said) > 0.5) document.documentElement.classList.add('thrown');
+    else if (at !== this.said) document.documentElement.classList.remove('thrown');
+    this.said = at;
+    this.texts.forEach((t, i) => {
+      if (!t) return;
+      // a line is either there or not: half-seen words are only noise
+      const on =
+        Math.abs(at - i) < (t.on ? 0.2 : 0.13) && Math.abs(y - (this.tops[i] ?? 0)) <= t.reach;
+      if (on === t.on) return;
+      t.on = on;
+      t.el.classList.toggle('off', !on);
+    });
+  }
+  /** The two nearest places of words, as the camera stands now: the wall keeps a clean patch behind them. */
+  patches(
     at: number,
-    y: number,
     clean: (
       slot: 0 | 1,
       share: number,
@@ -79,16 +104,8 @@ export class Journey {
   ): void {
     let slot: 0 | 1 = 0;
     this.texts.forEach((t, i) => {
-      if (!t) return;
-      // a line is either there or not: half-seen words are only noise
-      const far = Math.abs(at - i);
-      const on = far < (t.on ? 0.2 : 0.13) && Math.abs(y - (this.tops[i] ?? 0)) <= t.reach;
-      if (on !== t.on) {
-        t.on = on;
-        t.el.classList.toggle('off', !on);
-      }
-      const near = clamp(1.8 - far * 4);
-      if (!near || slot > 1) return;
+      const near = clamp(1.8 - Math.abs(at - i) * 4);
+      if (!t || !near || slot > 1) return;
       clean(slot, near, t);
       slot = 1;
     });
@@ -96,24 +113,22 @@ export class Journey {
   index(name: string): number {
     return this.names.indexOf(name);
   }
+  /** How much of a place has gone by, 0 to 1. */
+  through(name: string, y: number): number {
+    const i = this.index(name);
+    const stay = (this.stays[i] ?? 0) + this.high * 0.2;
+    return clamp((y - (this.tops[i] ?? 0)) / (2 * stay) + 0.5);
+  }
   /** `hold` is the share of the way spent standing at each end. */
   at(y: number, hold = 0.2): number {
-    const { tops } = this;
+    const { tops, stays } = this;
     const last = tops.length - 1;
     for (let i = 0; i < last; i++) {
-      const [a = 0, b = 0] = [tops[i], tops[i + 1]];
+      const a = (tops[i] ?? 0) + (stays[i] ?? 0);
+      const b = (tops[i + 1] ?? 0) - (stays[i + 1] ?? 0);
       if (y >= b && i < last - 1) continue;
       const f = clamp((y - a) / Math.max(1, b - a));
       return i + smooth(clamp((f - hold) / (1 - 2 * hold)));
-    }
-    return 0;
-  }
-  /** The same without easing: for things that answer the hand directly. */
-  raw(y: number): number {
-    const { tops } = this;
-    for (let i = 0; i < tops.length - 1; i++) {
-      const [a = 0, b = 0] = [tops[i], tops[i + 1]];
-      if (y < b || i === tops.length - 2) return i + clamp((y - a) / Math.max(1, b - a));
     }
     return 0;
   }

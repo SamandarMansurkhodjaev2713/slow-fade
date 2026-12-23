@@ -50,7 +50,7 @@ export const en = {
       {
         months: 6,
         title: 'The knee goes first',
-        text: 'It folds in the same place at every step. The dye gives up along the fold.',
+        text: 'It folds in the same place at every step. Rub it, and it goes faster.',
       },
       {
         months: 12,
@@ -65,12 +65,14 @@ export const en = {
       {
         months: 24,
         title: 'Nobody else has this pair',
-        text: 'The creases remember how you sit. The rest remembers where you went.',
+        text: 'On the left, the same pair on day one. The rest is how you sit and where you went.',
       },
     ],
   },
   cuts: {
     title: 'Three cuts',
+    pull: 'Pull the leg sideways',
+    hem: (n: number): string => `hem ${n} cm`,
     names: { straight: 'Straight', taper: 'Taper', wide: 'Wide' },
     texts: {
       straight: 'The one to start with. Room in the thigh, an even line to the hem.',

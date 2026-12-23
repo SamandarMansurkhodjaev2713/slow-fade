@@ -5,7 +5,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uNoise;
 uniform vec3 uSun, uSunColor, uSky, uBounce;
-uniform float uSeason, uStroll, uTime, uShade;
+uniform float uSeason, uStroll, uTime, uShade, uMilk, uNight;
 
 // where words stand on the wall (pixels: left, bottom, right, top): fresh lime, no shade, no signs
 uniform vec4 uCalm[2];
@@ -42,7 +42,8 @@ vec3 develop(vec3 c) {
     float g = 1. - 1. / (.15 * (peak - np) + 1.);
     c = mix(c, vec3(np), g);
   }
-  c = clamp(c, 0., 1.);
+  // the white middle of a thread, and the white wall that comes out of it
+  c = mix(clamp(c, 0., 1.), vec3(.80, .825, .85), uMilk);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
   return c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
 }
@@ -205,6 +206,6 @@ float leaves(vec3 pos) {
   float leaf = grain(p * .16).g * .6 + grain(p * .43).a * .4;
   float full = smoothstep(.47, .60, crown) * smoothstep(.40, .58, leaf);
   float twig = smoothstep(.52, .6, crown) * (1. - smoothstep(.015, .06, abs(grain(p * vec2(.07, .16)).r - .5))) * .55;
-  return 1. - mix(twig, full, uSeason) * .68 * uShade;
+  return 1. - mix(twig, full, uSeason) * .68 * uShade * (1. - uNight);
 }
 `;

@@ -14,13 +14,17 @@ uniform sampler2D uSigns, uSigns2; // the number that is coming, and the one it 
 uniform vec3 uPaint, uStand;
 uniform float uBlur, uPart, uDim, uSignMix;
 uniform float uCell; // which number the walk has started from; far below zero the pair stands and the numbers change in place
-uniform vec4 uFeet; // where the two hems stand: x and z of one, x and z of the other
+uniform vec4 uFeet, uFeet2; // where the hems stand, of this pair and of the one beside it: x and z of one, x and z of the other
+uniform vec3 uLamp, uLampColor; // the street lamp nearest to the pair
+uniform vec3 uGround; // snow, dry leaves, and lime: how much of the wall has been painted this morning
+uniform sampler2D uThings;
 
 const float WALL = -1.15, CURB = 1.7;
+const float GAP = 3.6; // from one number to the next: six steps, and one street lamp
 
 vec3 sky(vec3 d) {
   float h = clamp(d.y, 0., 1.);
-  return mix(vec3(.66, .75, .86), vec3(.10, .24, .56), pow(h, .55));
+  return mix(mix(vec3(.66, .75, .86), vec3(.10, .24, .56), pow(h, .55)), vec3(.010, .015, .032), uNight);
 }
 
 // how much of the lime has let go of the plaster here
@@ -44,16 +48,21 @@ void main() {
   float along = vPos.z - uStroll;
   float far = length(cameraPosition - vPos);
   vec3 color, N;
-  float open = 1., still = uPart < 1.5 ? calm(texture(uNoise, vec2(along * .55, vPos.y * 1.5) + vPos.x * .4, 0.)) : 0.;
+  float open = 1., glow = 0., still = uPart < 1.5 ? calm(texture(uNoise, vec2(along * .55, vPos.y * 1.5) + vPos.x * .4, 0.)) : 0.;
   if (uPart < .5) {
     // wall: brushed lime over old plaster, dirt splashed up from the pavement
     vec2 q = vec2(along, vPos.y);
     N = vec3(1, 0, 0);
     vec4 big = texture(uNoise, q * .11, uBlur), brush = texture(uNoise, q * vec2(.9, .31) + big.xy * .12, uBlur), fine = texture(uNoise, q * 2.7, uBlur), sand = texture(uNoise, q * 11.3, uBlur);
     float close = exp(-far * .45) * exp(-uBlur * .5);
+    // the whole wall has just been limed: words need no patch of their own on it
+    float lime = uGround.z;
+    float light = still * (1. - uNight);
     float coat = still + (1. - still) * smoothstep(.36, .62, big.r * .55 + brush.g * .45);
     color = mix(vec3(.58, .605, .64), vec3(.76, .785, .82), coat) * (.94 + .12 * fine.b) * (1. + (sand.g - .5) * .16 * close);
+    color = mix(color, vec3(.80, .825, .85) * (.965 + .05 * fine.b) * (1. + (brush.g - .5) * .07), lime);
     N.zy += ((brush.xy - .5) * .16 + (fine.xy - .5) * .16) * exp(-uBlur * .5) * exp(-far * .12) + (sand.xy - .5) * .42 * close;
+    still = max(still, lime);
     // where the lime has let go
     float flake = bare(q, big, vPos.y) * (1. - still);
     // the coat has a thickness: its edge catches the sun on one side and drops a line of shade on the other
@@ -74,7 +83,7 @@ void main() {
     color = mix(color, uPaint * (.85 + .3 * fine.b), line * .93 * (1. - still));
     // months, stencilled every few metres. A new number comes through as the old one wears off
     // on a walk the next number is four steps further along the same wall
-    float tile = uCell > -5. ? 2.66 : 6.4, at = along / tile + .5, cell = fract(at);
+    float tile = uCell > -5. ? GAP : 6.4, at = along / tile + .5, cell = fract(at);
     vec2 s = vec2((.5 - cell) * tile / 2.5 + .5, (vPos.y - .28) / .96);
     if (all(greaterThan(s, vec2(0))) && all(lessThan(s, vec2(1)))) {
       vec2 both = vec2(textureLod(uSigns, s, uBlur).r, textureLod(uSigns2, s, uBlur).r);
@@ -89,12 +98,33 @@ void main() {
       float worn = smoothstep(.62, .78, fine.r * .5 + brush.b * .5);
       color = mix(color, vec3(.022, .045, .135) * (.9 + .5 * fine.g), ink * (1. - worn * .75) * .92 * (1. - still));
     }
+    // a door, shutters, a workshop, a pipe: what else a street has between two numbers
+    if (uCell > -5. && still < .99) {
+      float way = along / GAP, who = floor(way);
+      vec2 m = vec2((.5 - fract(way)) * GAP / 1.4 + .5, vPos.y / 2.1);
+      if (who >= 0. && who < 4. && all(greaterThan(m, vec2(0))) && all(lessThan(m, vec2(1)))) {
+        float slot = who > 2.5 ? 4. : who;
+        vec2 dx = dFdx(m) * vec2(.2, 1.), dy = dFdy(m) * vec2(.2, 1.);
+        float k = exp2(uBlur * .8);
+        vec4 t = textureGrad(uThings, vec2((m.x + slot) * .2, m.y), dx * k, dy * k);
+        float on = t.a * (1. - still);
+        vec3 paint = pow(t.rgb / max(t.a, .01), vec3(2.2));
+        color = mix(color, paint * (.82 + .34 * fine.g), on);
+        N.zy *= 1. - on * .7;
+        if (slot == 2. && uNight > 0.) {
+          vec4 n = textureGrad(uThings, vec2((m.x + 3.) * .2, m.y), dx * k, dy * k);
+          color = mix(color, pow(n.rgb / max(n.a, .01), vec3(2.2)), n.a * uNight * (1. - still));
+          glow = n.a * uNight * (1. - still) * smoothstep(.10, .5, n.r / max(n.a, .01));
+        }
+      }
+    }
     float splash = smoothstep(.42, 0., vPos.y + (big.a - .5) * .3 + (fine.r - .5) * .12);
     color *= 1. - splash * .38 * (1. - still);
     open = .62 + .38 * smoothstep(0., .5, vPos.y);
     // every wall ends somewhere: a joint each six metres gives the eye a pace
     float joint = abs(fract(along / 6.4) - .5) * 6.4 + (fine.g - .5) * .003;
     color *= 1. - .55 * smoothstep(.012, .004, joint) * (1. - still);
+    still = light;
   } else if (uPart < 1.5) {
     vec2 q = vec2(vPos.x, along);
     N = vec3(0, 1, 0);
@@ -131,7 +161,7 @@ void main() {
       if (far < 9.) {
         vec2 bed = q * vec2(1.55, 1.25), nest = floor(bed);
         vec4 fate = texture(uNoise, nest * .211 + .05);
-        float many = mix(.60, .50, smoothstep(.7, .1, uSeason)) + .10 * smoothstep(.1, 1.0, vPos.x - WALL);
+        float many = mix(.62, .43, uGround.y) + .10 * smoothstep(.1, 1.0, vPos.x - WALL);
         if (fate.r > many) {
           vec2 lie = (fract(bed) - .5 - (fate.gb - .5) * .8) / vec2(1.55, 1.25);
           float turn = fate.a * 23.;
@@ -142,6 +172,18 @@ void main() {
           color = mix(color, dry * (1. + .35 * l.z) * (1. + .35 * l.y), l.x);
           N = mix(N, normalize(vec3(l.z * .5, 1., l.z * .3)), l.x);
         }
+      }
+      if (uGround.x > 0.) {
+        // snow keeps to the foot of the wall and to the kerb; in the middle it has been walked away
+        float track = smoothstep(.62, .15, abs(vPos.x - .05 + (big.r - .5) * .5));
+        float lies = big.g * .50 + fine.b * .34 + grit.r * .10 - track * .20 + smoothstep(.40, .0, vPos.x - WALL) * .30 + smoothstep(CURB - .5, CURB, vPos.x) * .16 + joint * .05;
+        float at = 1. - uGround.x * .62;
+        float snow = smoothstep(at, at + .05, lies);
+        float deep = smoothstep(at, at + .22, lies);
+        color = mix(color * (1. - .30 * uGround.x), vec3(.78, .82, .88) * (.84 + .14 * deep + .10 * (grit.g - .5)), snow);
+        N = normalize(mix(N, vec3((fine.r - .5) * .5 + (grit.r - .5) * .3, 1., (fine.g - .5) * .5 + (grit.g - .5) * .3), snow));
+        // its thin edge is wet and dark
+        color *= 1. - .30 * smoothstep(at - .05, at, lies) * (1. - snow);
       }
     } else {
       color = vec3(.085, .09, .10) * (.7 + .6 * grit.r) * (.8 + .4 * big.r);
@@ -174,10 +216,31 @@ void main() {
     vec2 a = vPos.xz - uFeet.xy, b = vPos.xz - uFeet.zw;
     under *= (1. - .72 * exp(-dot(a, a) * 170.)) * (1. - .72 * exp(-dot(b, b) * 170.)) * (1. - .28 * exp(-dot(a, a) * 26.)) * (1. - .28 * exp(-dot(b, b) * 26.));
   }
+  if (uPart > .5 && uPart < 1.5) {
+    vec2 a = vPos.xz - uFeet2.xy, b = vPos.xz - uFeet2.zw;
+    under *= (1. - .72 * exp(-dot(a, a) * 170.)) * (1. - .72 * exp(-dot(b, b) * 170.)) * (1. - .34 * exp(-dot(a, a) * 20.)) * (1. - .34 * exp(-dot(b, b) * 20.));
+  }
   vec3 lit = uSunColor * direct + (uSky * (.55 + .45 * N.y) + uBounce * .5 * max(0., .4 - N.y * .4)) * open * under;
+  if (uNight > 0. && uPart < 1.5) {
+    // each lamp throws a round of warm light on the wall and the slabs; only the nearest one meets the pair
+    vec3 warm = vec3(0);
+    for (int i = -1; i < 2; i++) {
+      vec3 L = uLamp + vec3(0, 0, float(i) * GAP) - vPos;
+      float d2 = dot(L, L);
+      float cone = smoothstep(.62, .96, L.y / sqrt(d2));
+      float one = max(dot(N, L), 0.) / sqrt(d2) * 6.4 / d2 * cone;
+      if (i == 0 && one > 0.) one *= shaded(vPos, N);
+      warm += uLampColor * one;
+    }
+    // and the window lies on the pavement in front of it
+    float in_ = (along / GAP - 2.5) * GAP;
+    if (uCell > -5. && uPart > .5) warm += vec3(1., .50, .16) * 1.1 * exp(-in_ * in_ * 1.5) * exp(-max(0., vPos.x - WALL) * 1.5);
+    lit = mix(lit, (uSky * (.55 + .45 * N.y)) * open * under + warm, uNight);
+  }
   if (uPart > .5 && uPart < 1.5) lit += uSunColor * .10 * exp(-max(0., vPos.x - WALL) * 1.6);
   vec3 c = color * lit;
-  c = mix(c, vec3(.70, .78, .88) * .95, 1. - exp(-max(0., far - 4.) * .035));
+  c = mix(c, color * vec3(1.9, 1.75, 1.5), glow);
+  c = mix(c, mix(vec3(.70, .78, .88) * .95, vec3(.012, .018, .036), uNight), 1. - exp(-max(0., far - 4.) * .035));
   outColor = vec4(develop(c * uDim), 1.);
 }
 `;

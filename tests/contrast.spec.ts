@@ -25,7 +25,17 @@ async function worst(page: Page): Promise<string[]> {
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const r of range.getClientRects()) {
-        if (r.width < 4 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth) continue;
+        // cut off by a box it sits in, or only there to be read aloud
+        let cut = false;
+        for (let e: Element | null = el; e && !cut; e = e.parentElement) {
+          const box = getComputedStyle(e);
+          if (box.clipPath !== 'none') cut = true;
+          if (box.overflowX === 'visible') continue;
+          const b = e.getBoundingClientRect();
+          cut ||= r.right > b.right + 1 || r.left < b.left - 1;
+        }
+        if (cut || r.width < 4 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth)
+          continue;
         const size = parseFloat(style.fontSize);
         const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
         out.push({
@@ -88,19 +98,7 @@ for (const lang of ['', 'ru/'])
       timeout: 20_000,
     });
     const bad: string[] = [];
-    for (const place of [
-      'cloth',
-      'm0',
-      'm6',
-      'm12',
-      'm18',
-      'm24',
-      'straight',
-      'taper',
-      'wide',
-      'why',
-      'label',
-    ]) {
+    for (const place of ['cloth', 'm0', 'm6', 'm12', 'm18', 'm24', 'why', 'cuts', 'label']) {
       await page.evaluate((at) => {
         const r = document.querySelector(`[data-at="${at}"]`)?.getBoundingClientRect();
         if (r)

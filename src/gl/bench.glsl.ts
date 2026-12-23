@@ -1,4 +1,4 @@
-/** The workbench: a sheet of denim that is sewn shut over the street, and worn through and darned. Metres. */
+/** The workbench: a sheet of denim under the lens, worn through and darned. Metres. */
 export const BENCH_VERT = /* glsl */ `
 out vec3 vPos;
 void main() {
@@ -10,52 +10,29 @@ void main() {
 export const BENCH_FRAG = /* glsl */ `
 in vec3 vPos;
 out vec4 outColor;
-uniform vec3 uView; // half width and half height of the picture, how far the seam is sewn
-uniform float uDim, uHole, uQuiet;
+uniform float uDim, uHole, uQuiet, uWorn, uOver;
 uniform sampler2D uDarn;
-
-// a row of slanted stitches along y at x = 0
-float stitches(vec2 p, float len) {
-  float k = fract(p.y / len) - .5;
-  vec2 d = vec2(p.x + k * .0003, k * len);
-  float body = length(vec2(d.x, max(abs(d.y) - len * .34, 0.)));
-  return smoothstep(.00042, .00030, body);
-}
 
 void main() {
   vec2 q = vPos.xy;
   vec3 V = normalize(cameraPosition - vPos);
-  float alpha = 1.;
-  float high = vPos.y / uView.y * .5 + .5;
-  // two halves that a needle is bringing together from the bottom up
-  float side = q.x < 0. ? -1. : 1.;
-  float apart = pow(max(0., high - uView.z), 1.35) * uView.x * 3.4;
-  float edge = abs(vPos.x) - apart;
-  if (apart > 0.) {
-    alpha = smoothstep(-.00012, .00012, edge);
-    if (alpha <= 0.) discard;
-    q.x -= side * apart;
-  }
   vec3 color;
   vec2 tilt;
   float fuzz = .5, open = 1.;
-  float w = .02 + texture(uClose, vec2(q.x, -q.y) / CLOSE_SIZE + .5).r * .95;
+  float w = max(uWorn * (.72 + .56 * grain(q * 19.).b), .02 + texture(uClose, vec2(q.x, -q.y) / CLOSE_SIZE + .5).r * .95);
   Cloth c = denim(q, w, 0.);
   color = c.color; tilt = c.tilt;
-  float d = abs(q.x);
-  // felled seam: a step in the cloth, two rows of thread, the white edge while it is still open
-  float sewn = smoothstep(.0, .01, uView.z - high + .012);
-  float step_ = smoothstep(.0002, -.0002, d - .0052);
-  tilt.x += side * (smoothstep(.0012, 0., abs(d - .0052)) * .9 - smoothstep(.0016, 0., d) * .8);
-  color *= 1. - .45 * smoothstep(.0018, 0., d) * sewn - .25 * smoothstep(.0026, .0, d - .0052) * step(.0052, d);
-  float raw = (1. - sewn) * smoothstep(.0046, .0044, d);
-  vec3 tape = vec3(.64, .66, .67) * (.7 + .5 * grain(q * vec2(300., 90.)).r);
-  tape = mix(tape, vec3(.44, .02, .016), smoothstep(.0006, .0004, abs(d - .0026)));
-  color = mix(color, tape, raw * step(.0001, apart));
-  float s = stitches(vec2(d - .0030, q.y), .0031) * sewn;
-  color = mix(color, vec3(.52, .24, .05) * (.7 + .5 * grain(q * 900.).g), s);
-  color *= 1. - .5 * sewn * smoothstep(.0011, .0004, abs(d - .0030)) * (1. - s);
-  color *= mix(1., step_ * .06 + 1., sewn);
+  float close_ = 1. - smoothstep(.004, .016, length(fwidth(q / PITCH)));
+  if (close_ > 0.) {
+    // this near a thread is no longer a thread but a bundle of hairs, each with its own light and shade
+    float up = weave(q / PITCH, 0.).y;
+    vec2 t = q / PITCH;
+    vec2 run = up > .5 ? vec2(t.x + .05 * sin(t.y * 2.3), t.y) : vec2(t.y + .05 * sin(t.x * 2.1), t.x);
+    vec4 a = grain(vec2(run.x * .31, run.y * .019)), b = grain(vec2(run.x * .87 + run.y * .02, run.y * .031));
+    float hair = (a.r - .5) * 1.5 + (b.g - .5) * 1.2;
+    color *= 1. + hair * close_;
+    tilt += (up > .5 ? vec2(1, 0) : vec2(0, 1)) * (a.b - .5 + (b.r - .5) * .8) * 1.3 * close_;
+  }
   if (uHole > 0.) {
     // weft hangs on longer than warp, so a hole is first a ladder of white threads
     vec2 h = q / vec2(.017, .0125);
@@ -83,7 +60,9 @@ void main() {
   }
   vec3 N = normalize(vec3(tilt, 1.));
   vec3 lit = cotton(vPos, N, V, color, fuzz, sqrt(open)) * (.35 + .65 * open);
-  outColor = vec4(develop(lit * uDim * uQuiet) * alpha, alpha);
+  // the pair is seen through the same lens
+  if (uWorn > 0.) lit *= 1. + 1.35 * exp(-luma(lit) * 24.);
+  outColor = vec4(develop(lit * uDim * uQuiet), 1.) * uOver;
 }
 `;
 

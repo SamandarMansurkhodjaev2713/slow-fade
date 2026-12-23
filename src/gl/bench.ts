@@ -55,12 +55,14 @@ function yarn(count: number): InstancedBufferGeometry {
   return g;
 }
 
-/** A second small stage in front of the street: cloth under the hands, and one thread of it. */
+/** A second small stage: cloth under a lens, and one thread of it. */
 export class Bench {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(FOV, 1, 0.005, 3);
   readonly uniforms = {
-    uView: { value: new Vector3(0.1, 0.05, 2) },
+    /** How far this cloth has faded, and how much of it covers the street. */
+    uWorn: { value: 0 },
+    uOver: { value: 1 },
     uHole: { value: 0 },
     uDarn: { value: null as Texture | null },
     uYarn: { value: new Vector3(0.5, 0, 0.5) },
@@ -72,6 +74,7 @@ export class Bench {
   readonly sheet: Mesh;
   readonly yarn: Mesh;
   aspect = 1;
+  private half = 0.05;
 
   constructor(
     private readonly world: World,
@@ -108,21 +111,20 @@ export class Bench {
     camera.far = camera.position.z * 4;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    this.uniforms.uView.value.x = half * this.aspect;
-    this.uniforms.uView.value.y = half;
+    this.half = half;
   }
   private readonly spot = new Vector3();
   private readonly turn = new Matrix4();
   /** x and y in halves of the screen, size: radius of the thread in halves of its height. */
   hang(x: number, y: number, size: number, tiltX: number, tiltY: number, roll: number): void {
-    const { uYarnAt, uView } = this.uniforms;
-    const half = uView.value.y;
+    const { uYarnAt } = this.uniforms;
+    const { half } = this;
     uYarnAt.value
       .makeRotationZ(roll)
       .premultiply(this.turn.makeRotationX(tiltX))
       .premultiply(this.turn.makeRotationY(tiltY))
       .scale(this.spot.setScalar(size * half))
-      .setPosition(x * uView.value.x, y * half, half * 0.9);
+      .setPosition(x * half * this.aspect, y * half, half * 0.9);
   }
   /** `over`: on top of the street that has just been drawn. */
   draw(over = false): void {

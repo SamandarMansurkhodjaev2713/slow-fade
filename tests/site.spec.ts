@@ -6,7 +6,11 @@ const PAGES = ['', 'straight.html', 'mill.html', 'care.html', 'order.html', '404
 /** Errors of the page itself: nothing may be written to the console on any path. */
 function errors(page: Page): string[] {
   const list: string[] = [];
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && list.push(m.text()));
+  page.on('console', (m) => {
+    // Safari's engine says this of a font that is on the screen whenever the machine is busy
+    if (/was preloaded using link preload/.test(m.text())) return;
+    if (['error', 'warning'].includes(m.type())) list.push(m.text());
+  });
   page.on('pageerror', (e) => list.push(e.message));
   return list;
 }
@@ -18,7 +22,8 @@ const ready = (page: Page) =>
 test('a pair is chosen, ordered and paid for', async ({ page }) => {
   const seen = errors(page);
   await page.goto('straight.html');
-  await page.getByRole('radio', { name: '21 oz' }).check();
+  await page.locator('label.weight', { hasText: '21 oz' }).click();
+  await expect(page.getByRole('radio', { name: '21 oz' })).toBeChecked();
   await page.locator('label.size', { hasText: '34' }).first().click();
   await page.locator('[data-add]').click();
   await page.locator('[data-after] a').click();
@@ -157,4 +162,23 @@ test('closed storage changes nothing', async ({ page }) => {
   await page.locator('[data-add]').click();
   await expect(page.locator('[data-after] a')).toBeVisible();
   expect(seen).toEqual([]);
+});
+
+test('three cuts are one pair, and a leg turns one into another', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => document.documentElement.classList.contains('live'), null, {
+    timeout: 20_000,
+  });
+  await page.evaluate(() => {
+    const r = document.querySelector('#cuts')?.getBoundingClientRect();
+    if (r) scrollTo({ top: r.top + scrollY + (r.height - innerHeight) / 2, behavior: 'instant' });
+  });
+  const tape = page.locator('[data-hems]');
+  await tape.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#wide')).toBeVisible();
+  await expect(page.locator('#straight')).toBeHidden();
+  await expect(tape).toHaveAttribute('aria-valuetext', /56/);
+  await expect(page.locator('.inside .go')).toHaveAttribute('href', './wide.html');
 });
