@@ -120,8 +120,11 @@ void main() {
   vec3 white = vec3(.72, .72, .69) * (.86 + .2 * vFibre.w);
   vec3 color = mix(white, indigo(mix(.62, .04, dye * (1. - exp(-uDips * .22)) * 1.06)), dye);
   // ripe cotton has a hollow in the middle, pressed to a slit, and its walls have grown ring by ring
-  vec2 e = vec2(vEnd.x, vEnd.y + .22 * vEnd.x * vEnd.x - .08) * (.9 + .3 * vFibre.w);
-  float slit = smoothstep(.13, .03, abs(e.y) + .10 * smoothstep(.25, .6, abs(e.x))) * vEnd.z;
+  // no two are pressed alike: some gape, some are shut to a hair, some are bent
+  float a = fract(vFibre.w * 17.3), b_ = fract(vFibre.w * 41.7), d_ = fract(vFibre.w * 73.1);
+  vec2 e = vEnd.xy + vec2((a - .5) * .3, (b_ - .5) * .3);
+  e.y += (b_ - .5) * 1.3 * e.x * e.x + (grain(vec2(e.x * .3, vFibre.w * 9.)).r - .5) * .16;
+  float slit = smoothstep(.02 + .15 * a * a, .0, abs(e.y) + .16 * smoothstep(.10 + .35 * d_, .30 + .45 * d_, abs(e.x))) * (.25 + .75 * b_) * vEnd.z;
   float ringed = sin(length(e) * 34. + vFibre.y * 7.) * .5 + .5;
   vec4 lint = grain(vEnd.xy * .22 + vFibre.w * 3.7);
   color *= 1. - .62 * slit - vEnd.z * (.07 * ringed + .16 * (lint.r - .45));

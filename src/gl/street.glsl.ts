@@ -255,6 +255,8 @@ void main() {
     vec2 a = vPos.xz - uFeet2.xy, b = vPos.xz - uFeet2.zw;
     under *= (1. - .72 * exp(-dot(a, a) * 170.)) * (1. - .72 * exp(-dot(b, b) * 170.)) * (1. - .34 * exp(-dot(a, a) * 20.)) * (1. - .34 * exp(-dot(b, b) * 20.));
   }
+  // a white morning wall: the shade of the pair is cut out of it, sharp at the feet
+  under *= 1. - .52 * uGround.z * (1. - smoothstep(.0, .55, direct)) * step(uPart, 1.5);
   vec3 lit = uSunColor * direct + (uSky * (.55 + .45 * N.y) + uBounce * .5 * max(0., .4 - N.y * .4)) * open * under;
   if (uNight > 0. && uPart < 1.5) {
     // each lamp throws a round of warm light on the wall and the slabs; only the nearest one meets the pair

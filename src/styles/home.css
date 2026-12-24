@@ -57,7 +57,7 @@
 }
 .stop {
   position: relative;
-  min-height: 200svh;
+  min-height: 220svh;
   display: flex;
   align-items: flex-start;
   /* the words are hung early, so they are already still when the camera arrives */
@@ -65,7 +65,7 @@
 }
 /* here the page waits until the hem is turned up */
 .s3 {
-  min-height: 290svh;
+  min-height: 310svh;
 }
 .words {
   position: sticky;
@@ -75,6 +75,10 @@
   display: grid;
   gap: 1.1rem;
   justify-items: start;
+}
+/* they stand still for as long as the page is at their place, and never scroll away half read */
+.live .stop:not(.inside) .words {
+  position: fixed;
 }
 /* in within a fifth of a second and with a short pull, out even faster */
 .stop .words {
@@ -139,6 +143,7 @@
 }
 .racks {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
 }
 .cut {
@@ -242,11 +247,11 @@
   .s4 {
     align-items: flex-end;
     justify-content: flex-start;
-    min-height: 170svh;
+    min-height: 185svh;
     padding: 0 0.9rem 26svh;
   }
   .s3 {
-    min-height: 260svh;
+    min-height: 275svh;
   }
   .cuts {
     min-height: 300svh;
@@ -342,6 +347,33 @@
     position: fixed;
     inset: auto 0.9rem max(0.9rem, env(safe-area-inset-bottom));
     width: auto;
+  }
+}
+
+/* the narrowest phones: letters give way before the picture does */
+@media (max-width: 380px) {
+  .live .stop .words {
+    padding-inline: 1.35rem;
+  }
+  .live .stop h2 {
+    font-size: clamp(1.6rem, 8vw, 1.9rem);
+  }
+  .live .hem {
+    font-size: 1rem;
+    gap: 0 0.5rem;
+  }
+  .live .cut > .price {
+    font-size: 1.125rem;
+  }
+  .live .inside .words {
+    column-gap: 0.6rem;
+  }
+  .live .inside fieldset:nth-of-type(2) .sizes {
+    flex-wrap: nowrap;
+  }
+  .live .inside .patch {
+    gap: 0.35rem;
+    font-size: 1rem;
   }
 }
 

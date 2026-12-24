@@ -80,7 +80,7 @@ export const ru: Content = {
   },
   cuts: {
     title: 'Три кроя',
-    pull: 'Потяните штанину вбок',
+    pull: 'Тяните штанину вбок',
     hem: (n) => `низ ${n} см`,
     names: { straight: 'Прямые', taper: 'Зауженные', wide: 'Широкие' },
     texts: {
@@ -110,7 +110,7 @@ export const ru: Content = {
     size: 'Ваш размер',
     waist: 'Пояс',
     leg: 'Длина',
-    start: 'Начать эту пару',
+    start: 'Начать пару',
     strokes: (n) => `${n} ${plural(n, 'след', 'следа', 'следов')}`,
     cloth: 'деним с кромкой, 14 унций',
   },

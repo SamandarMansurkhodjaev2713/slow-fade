@@ -29,9 +29,10 @@ export class Journey {
     top: number;
     right: number;
     bottom: number;
+    /** May they be read now? The clean patch on the wall behind them asks the same. */
     on: boolean;
-    /** How far the page may be from the place while the words still stand still. */
-    reach: number;
+    /** How much of that patch has been painted: it needs a moment, like the words. */
+    painted: number;
   } | null)[] = [];
   measure(): void {
     const y = scrollY;
@@ -62,13 +63,8 @@ export class Journey {
         top,
         right: left + width,
         bottom: top + height,
-        // a ticket that lies still leaves before the next thing can cut through its lines; the last one
-        // goes up with the page, over a picture that has come to rest
-        reach:
-          i === this.places.length - 1 || style.position === 'fixed'
-            ? Infinity
-            : Math.max(40, (p.offsetHeight - innerHeight) / 2 + 2),
         on: this.texts[i]?.on ?? true,
+        painted: this.texts[i]?.painted ?? 0,
       };
     });
   }
@@ -86,29 +82,38 @@ export class Journey {
     this.texts.forEach((t, i) => {
       if (!t) return;
       // a line is either there or not: half-seen words are only noise
-      const on =
-        Math.abs(at - i) < (t.on ? 0.2 : 0.13) && Math.abs(y - (this.tops[i] ?? 0)) <= t.reach;
+      const on = Math.abs(at - i) < (t.on ? 0.17 : 0.15);
       if (on === t.on) return;
       t.on = on;
       t.el.classList.toggle('off', !on);
     });
   }
-  /** The two nearest places of words, as the camera stands now: the wall keeps a clean patch behind them. */
+  /**
+   * The wall keeps a clean patch behind the words that are being read, and behind no others. Says
+   * whether some patch is still wet.
+   */
   patches(
-    at: number,
+    dt: number,
     clean: (
       slot: 0 | 1,
       share: number,
       box: { left: number; top: number; right: number; bottom: number },
     ) => void,
-  ): void {
-    let slot: 0 | 1 = 0;
-    this.texts.forEach((t, i) => {
-      const near = clamp(1.75 - Math.abs(at - i) * 5.5);
-      if (!t || !near || slot > 1) return;
-      clean(slot, near, t);
-      slot = 1;
-    });
+  ): boolean {
+    let slot: 0 | 1 | 2 = 0;
+    let wet = false;
+    const thrown = document.documentElement.classList.contains('thrown');
+    for (const t of this.texts) {
+      if (!t) continue;
+      const to = t.on ? 1 : 0;
+      const next = t.painted + Math.sign(to - t.painted) * (dt / 0.2);
+      t.painted = thrown || Math.abs(to - t.painted) <= dt / 0.2 ? to : next;
+      wet ||= t.painted !== to;
+      if (!t.painted || slot === 2) continue;
+      clean(slot, smooth(t.painted), t);
+      slot = slot ? 2 : 1;
+    }
+    return wet;
   }
   index(name: string): number {
     return this.names.indexOf(name);
@@ -120,7 +125,7 @@ export class Journey {
     return clamp((y - (this.tops[i] ?? 0)) / (2 * stay) + 0.5);
   }
   /** `hold` is the share of the way spent standing at each end. */
-  at(y: number, hold = 0.2): number {
+  at(y: number, hold = 0.26): number {
     const { tops, stays } = this;
     const last = tops.length - 1;
     for (let i = 0; i < last; i++) {

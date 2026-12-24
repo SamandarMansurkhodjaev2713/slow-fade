@@ -375,14 +375,14 @@ export class Home implements Scenery {
     const street = !cloth || half > LENS[1];
     // never all the way: the last fibres are still there when the shade of the pair comes through
     u.uMilk.value =
-      f > 0 ? 0.84 * (f < 0.5 ? smooth(span(f, 0.4, 0.5)) : 1 - smooth(span(f, 0.5, 0.66))) : 0;
-    let [airy, turning] = [false, false];
+      f > 0 ? 0.84 * (f < 0.5 ? smooth(span(f, 0.4, 0.5)) : 1 - smooth(span(f, 0.5, 0.58))) : 0;
+    let [airy, turning, painting] = [false, false, false];
     if (street) {
       const [from, to, k] = this.between(t, why);
       this.age(from, to, k, t, why);
       for (const c of u.uCalm.value) c.set(-9e4, -9e4, -9e4, -9e4);
       // on a phone the words bring their own cloth: the wall keeps its shade
-      if (!this.tall) journey.patches(t, this.clean);
+      if (!this.tall) painting = journey.patches(dt, this.clean);
       world.sheet.visible = flat;
       pair.group.visible = !flat;
       this.label.mesh.visible = !flat && t > journey.index('cuts') + 0.02;
@@ -434,6 +434,7 @@ export class Home implements Scenery {
       weaving ||
       sewing ||
       turning ||
+      painting ||
       this.dirty > 0 ||
       this.place !== target ||
       this.rush > 0.01 ||

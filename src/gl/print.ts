@@ -212,7 +212,9 @@ export function things(scale: number): CanvasTexture {
   // a plank door, blue once
   at(0);
   recess(-0.46, 0.05, 0.92, 2.02);
-  box(-0.56, 0, 1.12, 0.055, '#9a9da3');
+  // a worn granite threshold, no wider than the opening
+  box(-0.46, 0, 0.92, 0.05, '#5d6168');
+  box(-0.46, 0.044, 0.92, 0.006, '#858a91');
   for (let i = 0; i < 6; i++) {
     const x = -0.44 + i * 0.147;
     const blue = ['#31486e', '#2b4166', '#37507a', '#2e456b', '#334b72', '#2a3f62'][i] ?? '#31486e';
