@@ -77,7 +77,7 @@ export class Hem {
   }
   /** Where the pair stands on the screen, pixels from the left: on a wide one the words have the other half. */
   private middle(): number {
-    return innerWidth * (innerWidth / innerHeight < 0.9 ? 0.5 : 0.61);
+    return innerWidth * (innerWidth / innerHeight < 0.9 ? 0.5 : 0.59);
   }
 
   /** The leg has come to a new width: the tape reads it, and the ticket belongs to the nearest cut. */
@@ -97,6 +97,7 @@ export class Hem {
     if (name === this.now && !again) return;
     this.now = name;
     for (const cut of this.cuts) cut.classList.toggle('on', cut.dataset['cut'] === name);
-    if (this.go) this.go.href = `./${name}.html`;
+    if (this.go && !document.documentElement.classList.contains('owner'))
+      this.go.href = `./${name}.html`;
   }
 }

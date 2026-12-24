@@ -37,11 +37,11 @@ vec4 shuttle(vec2 s, float way) {
   // fingers and the race have polished it dark along the edges
   c *= .78 + .22 * smoothstep(1., .55, abs(r));
   float light = .50 + .42 * up + .20 * sqrt(max(0., 1. - r * r));
-  float gloss = exp(-pow((r - .66) / .10, 2.)) * (.25 + .5 * n.b);
+  float gloss = exp(-square((r - .66) / .10)) * (.25 + .5 * n.b);
   // steel tips let into the wood
   float steel = smoothstep(.0302, .0304, ax + .0011 * cos(r * 2.4));
   c = mix(c, vec3(.36, .37, .39) * (.8 + .4 * grain(vec2(s.x * 3., s.y * 210.)).r), steel);
-  gloss = mix(gloss * .55, exp(-pow((r - .38) / .16, 2.)) * 1.5 + .22 * exp(-pow((r + .55) / .12, 2.)), steel);
+  gloss = mix(gloss * .55, exp(-square((r - .38) / .16)) * 1.5 + .22 * exp(-square((r + .55) / .12)), steel);
   c *= 1. - .7 * smoothstep(.00022, .0, abs(ax + .0011 * cos(r * 2.4) - .0303));
   c = c * light * 1.35 + vec3(.92, .95, 1.) * gloss * .5;
   // three cuts of a knife: how a weaver tells her own shuttle
@@ -102,7 +102,7 @@ void main() {
   float open = smoothstep(.0004, .009, row);
   vec4 fibre = grain(vec2(p.x * .17, p.y * .012)), twist = grain(vec2(p.x * .5 + p.y * .06, p.y * .11));
   float thick = .80 + .10 * fibre.a - .06 * open * (1. - lifted);
-  float round = sqrt(max(0., 1. - pow(u / thick, 2.)));
+  float round = sqrt(max(0., 1. - square(u / thick)));
   vec3 yarn = indigo(.05 + .09 * fibre.r + .10 * smoothstep(.62, .8, twist.g));
   vec3 lit = cotton(vPos, normalize(vec3(u * .85, 0., 1.)), V, yarn * (.55 + .8 * twist.r), .3, 1.) * round;
   vec3 low = lit * mix(1., .42, open) , high = lit * (1. + .55 * open);
@@ -143,7 +143,7 @@ void main() {
       float r = (reed - .0108) / .0020;
       float coil = fract(vCloth.x / .00062 + r * .25) - .5;
       c = vec3(.19, .185, .18) * (.25 + .95 * sqrt(max(0., 1. - r * r)) * (.6 + .4 * r)) * (.55 + .6 * sqrt(max(0., 1. - coil * coil * 3.8)));
-      c += vec3(.55, .57, .6) * exp(-pow((r - .42) / .2, 2.)) * (.4 - abs(coil)) * .7;
+      c += vec3(.55, .57, .6) * exp(-square((r - .42) / .2)) * (.4 - abs(coil)) * .7;
       c *= step(abs(r), 1.);
     }
   } else if (reed <= 0.) c *= 1. - .35 * smoothstep(-.004, .0, reed) * abs(way);

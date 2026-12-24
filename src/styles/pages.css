@@ -432,6 +432,10 @@ tbody tr {
   font-weight: 700;
   background: var(--paper);
 }
+.count button[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
 .count output {
   min-width: 2rem;
   text-align: center;
@@ -496,6 +500,10 @@ tbody tr {
   color: var(--ink);
   overflow: hidden auto;
 }
+/* while the seam is open, the page behind it does not move */
+html:has(.seam[open]) {
+  overflow: hidden;
+}
 .seam::backdrop {
   background: none;
 }
@@ -507,6 +515,7 @@ tbody tr {
 }
 .lining {
   position: relative;
+  touch-action: pan-y;
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -593,9 +602,10 @@ tbody tr {
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* the three names under it can be read without scrolling */
   .fitting {
     position: relative;
-    height: 85svh;
+    height: 77svh;
   }
   .sheet {
     padding: 5rem var(--edge) 4rem;
@@ -673,9 +683,59 @@ tbody tr {
     --head: 5rem;
   }
 }
+/* the whole choice, down to the button, is on the first screen of a laptop */
+@media (min-width: 861px) and (max-height: 900px) {
+  .sheet {
+    --head: 4.9rem;
+    --gap: 1rem;
+    padding-top: var(--head);
+    gap: var(--gap);
+  }
+  .sheet h1 {
+    font-size: clamp(3rem, 5vw, 4.9rem);
+  }
+  .sheet .choose {
+    gap: 1.05rem;
+  }
+}
+@media (min-width: 1200px) {
+  .weights {
+    grid-template-columns: 1fr 1fr;
+  }
+  .weight,
+  .weight span {
+    height: 100%;
+  }
+  .weight b {
+    display: block;
+  }
+}
+@media (min-width: 861px) and (max-height: 900px) {
+  .mill {
+    padding-top: 5.5rem;
+  }
+  .mill h1 {
+    font-size: clamp(2.6rem, 4vw, 3.4rem);
+  }
+  .mill .swatches {
+    height: 4rem;
+  }
+}
+@media (min-width: 861px) and (max-height: 800px) {
+  .sheet h1 {
+    font-size: clamp(2.6rem, 4vw, 4rem);
+  }
+  .sheet > .lead {
+    font-size: 1.125rem;
+  }
+}
 /* a buttonhole that opens: what is folded away has to look like it */
 summary {
   gap: 0.9rem;
+}
+/* what is folded away takes no part in anything */
+details:not([open]) > :not(summary) {
+  display: none;
 }
 summary::-webkit-details-marker {
   display: none;

@@ -22,7 +22,8 @@ npm run build     # dist/, plain files for any static host
 npm run check     # types, lint, format, build, tests
 ```
 
-Tests need browsers once: `npx playwright install chromium webkit`.
+Tests need browsers once: `npx playwright install chromium webkit`. On a machine without a graphics
+card the site is a printed page, so the tests of the drawn one are skipped there.
 
 ## How it is made
 
@@ -37,7 +38,7 @@ Tests need browsers once: `npx playwright install chromium webkit`.
   of it works with storage switched off.
 - `src/motion/` the one frame loop and the one law of motion.
 
-Without WebGL 2 the same walk is shown as still pictures. With reduced motion nothing travels.
+Without WebGL 2 or a graphics card the same walk is shown as still pictures. With reduced motion nothing travels.
 
 More: [direction](docs/DIRECTION.md), [motion](docs/MOTION.md), [critique](docs/CRITIQUE.md),
 [performance](docs/PERFORMANCE.md), [credits](CREDITS.md).

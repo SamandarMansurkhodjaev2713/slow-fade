@@ -7,7 +7,8 @@ import { Garment, worn } from './garment';
 import { Signs } from './print';
 import { type Scenery, Stage } from './stage';
 
-const FIRST = 0.5;
+/** How far each pair is turned to begin with: every cut from the side where it differs most. */
+const FIRST: Readonly<Record<Cut, number>> = { straight: 0.52, taper: 0.2, wide: 0.36 };
 const WHOLE = { at: [-0.02, 0.505, 0] } as const;
 
 /** The fitting room is the same street: you turn the pair and choose how long it was worn. */
@@ -16,8 +17,8 @@ export class Fitting implements Scenery {
   private readonly pair: Garment;
   private readonly director: Director;
   private readonly signs = new Signs();
-  private angle = FIRST;
-  private wanted = FIRST;
+  private angle: number;
+  private wanted: number;
   private months = 0;
   private aged = 0;
   private coming = 0;
@@ -33,6 +34,7 @@ export class Fitting implements Scenery {
     models: string,
     private readonly cut: Cut,
   ) {
+    this.angle = this.wanted = FIRST[cut];
     this.stage = new Stage(canvas);
     const { world } = this.stage;
     this.pair = new Garment(world, models, innerWidth >= 700);
@@ -62,6 +64,8 @@ export class Fitting implements Scenery {
       // the photograph of the pair stays where it is
       return;
     }
+    // it has taken so long that the photograph is being used already
+    if (document.documentElement.classList.contains('flat')) return;
     world.warm(scene, camera);
     world.warmShadow();
     this.stage.play(this);
@@ -87,7 +91,10 @@ export class Fitting implements Scenery {
   spin(by: number): number {
     this.wanted += by * Math.PI * 2;
     this.stage.loop.wake();
-    return MathUtils.euclideanModulo(Math.round(((this.wanted - FIRST) * 180) / Math.PI), 360);
+    return MathUtils.euclideanModulo(
+      Math.round(((this.wanted - FIRST[this.cut]) * 180) / Math.PI),
+      360,
+    );
   }
 
   tick(dt: number): boolean {
@@ -111,7 +118,8 @@ export class Fitting implements Scenery {
     u.uSignMix.value = 1 - smooth(this.turn);
     const leaf = season(this.aged, u.uGround.value);
     u.uSeason.value = leaf;
-    u.uSun.value.set(0.56, 0.28 + 0.05 * leaf, 0.78).normalize();
+    // from the side, as on the front page: the folds have to be read
+    u.uSun.value.set(0.31, 0.44 + 0.05 * leaf, 0.84).normalize();
     pair.pose('straight', this.cut, 1, 0);
     // a narrow frame steps back, so that the pair never touches its edges
     const far = 3.15 * Math.max(1, 0.6 / (width / height));

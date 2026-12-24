@@ -23,6 +23,11 @@
   --cloth: cubic-bezier(0.2, 0.7, 0.1, 1);
   --edge: max(1.25rem, 3.2vw, env(safe-area-inset-left));
   --face: Franklin, 'Franklin C', 'Helvetica Neue', Arial, sans-serif;
+  /* a fingertip, for places that can be rubbed */
+  --finger:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='10' fill='%23fff' fill-opacity='.16' stroke='%23101728' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E")
+      16 16,
+    pointer;
   color-scheme: light;
 }
 *,
@@ -31,6 +36,7 @@
   box-sizing: border-box;
 }
 html {
+  scrollbar-gutter: stable;
   background: var(--lime);
   color: var(--ink);
   font: 500 1.125rem/1.5 var(--face);
@@ -251,6 +257,50 @@ button {
   background: #0a1022;
   box-shadow: 0 0 0 1px #35446f inset;
 }
+/* held down, the rivet goes on turning in */
+.patch:active .stud {
+  animation: drive 1.4s 0.22s linear infinite;
+}
+@keyframes drive {
+  to {
+    rotate: 360deg;
+  }
+}
+/* while the answer is awaited, a seam is being sewn along the lower edge */
+.patch[aria-busy='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 1rem 0.95rem 3.6rem;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #eeb765 0 0.5rem, transparent 0.5rem 0.72rem);
+  animation: sewn 1.1s linear both;
+}
+@keyframes sewn {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* the needle does not go through */
+.patch.no {
+  animation: stuck 0.42s linear;
+}
+@keyframes stuck {
+  0%,
+  100% {
+    transform: none;
+  }
+  12%,
+  58% {
+    transform: translateY(3px);
+  }
+  30%,
+  78% {
+    transform: translate(0, 0) rotate(-0.35deg);
+  }
+}
 
 /* on cloth, words live on a woven tape that is stitched down at both ends */
 .tape {
@@ -325,12 +375,92 @@ button {
   background: #f3f5f7;
   box-shadow: 0 1px 4px rgb(6 10 24 / 0.35);
 }
+/* the sound is a thread: flat while it is off, and it trembles while it is on */
+.hear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+/* where there is no room for the word, a loudspeaker says what the thread is for */
+.hear .horn {
+  display: none;
+  width: 0.75rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
+.hear .thread {
+  width: 2rem;
+  height: 1.25rem;
+  overflow: visible;
+}
+.thread path {
+  fill: none;
+  stroke: var(--rust);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 5 4;
+  transform-origin: 0 50%;
+  /* switched off it is a stitch lying flat; it may not be quite flat, or it would not be drawn at all */
+  transform: scaleY(0.04);
+  transition: transform 0.4s cubic-bezier(0.3, 2.4, 0.4, 1);
+}
+.hear[aria-pressed='true'] .thread path {
+  stroke: var(--red);
+  stroke-dasharray: none;
+  transform: scaleY(1);
+  animation: hum 1.1s ease-in-out infinite alternate;
+}
+.hear:active .thread path {
+  transform: scaleY(0.45);
+  transition-duration: 0.06s;
+  animation: none;
+}
+@keyframes hum {
+  0% {
+    transform: scaleY(1);
+  }
+  35% {
+    transform: scaleY(0.55);
+  }
+  60% {
+    transform: scaleY(0.9);
+  }
+  100% {
+    transform: scaleY(0.4);
+  }
+}
+@media (hover: hover) {
+  .hear[aria-pressed='false']:hover .thread path {
+    transform: scaleY(0.4);
+  }
+}
 .lang {
   min-width: 2.75rem;
   padding: 0.55rem 0 0.4rem;
   font-weight: 600;
   text-align: center;
   text-decoration: none;
+  position: relative;
+}
+/* pressed, the word is taken onto a thread at once; the labels turn over after it */
+.lang::after {
+  content: '';
+  position: absolute;
+  inset: auto 0.3rem 0.35rem;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--red) 0 5px, transparent 5px 8px);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.24s var(--cloth);
+}
+.lang:active::after,
+.turning .lang::after {
+  clip-path: inset(0);
 }
 @media (hover: hover) {
   .lang:hover {
@@ -377,8 +507,37 @@ button {
   align-items: baseline;
   gap: 0.25rem 1.5rem;
 }
+/* an answer takes the place of what stands there, so nothing moves under the hand */
+.foot > .small-print,
+.foot > .said {
+  grid-area: 1 / 2;
+}
+.foot > .said {
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+.foot.says > .small-print,
+.foot.asks > .wear {
+  visibility: hidden;
+}
+/* a switch is as wide as the longer of its two words, so its neighbours stay where they are */
+.wear button[data-on]::before,
+.wear button[data-on]::after {
+  content: attr(data-on);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.wear button[data-on]::after {
+  content: attr(data-off);
+}
+.wear,
 .ask {
-  grid-column: 1 / -1;
+  grid-area: 1 / 3;
+}
+.ask {
+  align-self: start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -397,8 +556,17 @@ button {
     font-size: 1.0625rem;
   }
   .tools {
-    gap: 0.75rem;
-    padding: 0 0.9rem;
+    gap: 0.35rem;
+    padding: 0 0.9rem 0 0.5rem;
+  }
+  .hear span {
+    display: none;
+  }
+  .hear .horn {
+    display: block;
+  }
+  .hear {
+    gap: 0.3rem;
   }
   .start {
     display: none;
@@ -413,6 +581,14 @@ button {
   .foot > p:first-child {
     display: none;
   }
+  .foot > .small-print,
+  .foot > .said {
+    grid-area: 1 / 1;
+  }
+  .wear,
+  .ask {
+    grid-area: 2 / 1;
+  }
   .foot .line,
   .page .line,
   .seam .line {
@@ -425,15 +601,47 @@ button {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 
 /* the next page is unrolled over this one, from the top edge down, like cloth from a bolt */
-@view-transition {
-  navigation: auto;
-}
 .top {
   view-transition-name: top;
+}
+/* a point of the page that is nothing but the name of the roll: the roll is drawn on its group */
+.bolt {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  view-transition-name: bolt;
+}
+::view-transition-group(bolt) {
+  width: 100vw;
+  height: 4.5rem;
+  animation: 0.5s var(--cloth) both pass;
+  /* the wrong side of the cloth, round, with the red thread along both edges */
+  background:
+    linear-gradient(rgb(14 24 54 / 0.62), transparent 34% 58%, rgb(14 24 54 / 0.74)),
+    linear-gradient(90deg, transparent 0.9rem, var(--red) 0.9rem 1.05rem, transparent 0) 0 0 / 50%
+      100% no-repeat,
+    linear-gradient(-90deg, transparent 0.9rem, var(--red) 0.9rem 1.05rem, transparent 0) 100% 0 /
+      50% 100% no-repeat,
+    repeating-linear-gradient(-58deg, #dde3ec 0 3px, #a9b8d0 3px 4px);
+  box-shadow: 0 1.1rem 2.2rem rgb(8 14 34 / 0.45);
+}
+::view-transition-image-pair(bolt) {
+  display: none;
+}
+@keyframes pass {
+  from {
+    transform: translateY(-4.5rem);
+  }
+  to {
+    transform: translateY(100vh);
+  }
 }
 ::view-transition-old(root) {
   animation: 0.5s linear stay;
@@ -453,10 +661,5 @@ button {
   }
   to {
     clip-path: inset(0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
   }
 }

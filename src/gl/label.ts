@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { words } from '../content';
 import { BODY_H, BODY_W, marks } from '../state/marks';
+import { mine } from '../state/mine';
 import { getSize } from '../state/size';
 import { COMMON, DENIM, LIGHT } from './denim.glsl';
 import type { Garment } from './garment';
@@ -89,14 +90,17 @@ export class Label {
     g.textAlign = 'left';
     g.font = `800 118px ${FACE}`;
     g.fillText('Slow Fade', 56, 158);
-    const { waist, leg } = getSize();
+    const own = mine();
+    const { waist, leg } = own ?? getSize();
     g.textAlign = 'right';
     g.font = `800 96px ${FACE}`;
     g.fillText(`${waist} × ${leg}`, W - 56, H - 128);
     g.textAlign = 'left';
     g.font = `600 37px ${FACE}`;
     if (marks.count) g.fillText(t.label.strokes(marks.count), 56, H - 132);
-    g.fillText(t.label.cloth, 56, H - 62);
+    // red is only the edge of the cloth, and whoever the pair was sewn for
+    if (own) g.fillStyle = RED;
+    g.fillText(own ? t.mine.sewn(own.weight) : t.label.cloth, 56, H - 62);
     this.pair(g, 212, 1);
     this.pair(g, 556, -1);
     this.texture.needsUpdate = true;

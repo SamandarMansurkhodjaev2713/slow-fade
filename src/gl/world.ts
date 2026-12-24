@@ -38,6 +38,7 @@ import {
 import { BODY_H, BODY_W, CLOSE, marks } from '../state/marks';
 import { COMMON, DENIM, LIGHT } from './denim.glsl';
 import { COTTON, WEAR } from './jeans.glsl';
+import { BOLT_FRAG } from './bolt.glsl';
 import { ledge } from './ledge';
 import { SHEET_FRAG, SHEET_VERT } from './sheet.glsl';
 import { STREET_FRAG, STREET_VERT } from './street.glsl';
@@ -179,6 +180,9 @@ export class World {
   readonly shadowScene = new Scene();
   readonly shadow: WebGLRenderTarget;
   private readonly film = new WebGLRenderTarget(4, 4, { samples: 4 });
+  private readonly old = new WebGLRenderTarget(4, 4, { depthBuffer: false });
+  private readonly over = new Scene();
+  private readonly bolt: RawShaderMaterial;
   private readonly print = new Scene();
   private readonly copy: RawShaderMaterial;
   private readonly sunCamera = new OrthographicCamera(-0.66, 0.66, 0.66, -0.66, 0.1, 5);
@@ -200,9 +204,22 @@ export class World {
     this.copy.blendDst = OneMinusSrcAlphaFactor;
     const frame = new BufferGeometry();
     frame.setAttribute('position', new BufferAttribute(new Uint8Array(9), 3));
-    const page = new Mesh(frame, this.copy);
-    page.frustumCulled = false;
-    this.print.add(page);
+    this.bolt = this.plain(FULL_VERT, BOLT_FRAG, {
+      uOld: { value: this.old.texture },
+      uPull: { value: new Vector3() },
+    });
+    this.bolt.depthTest = this.bolt.depthWrite = false;
+    this.bolt.blending = CustomBlending;
+    this.bolt.blendSrc = OneFactor;
+    this.bolt.blendDst = OneMinusSrcAlphaFactor;
+    for (const [scene, material] of [
+      [this.print, this.copy],
+      [this.over, this.bolt],
+    ] as const) {
+      const page = new Mesh(frame, material);
+      page.frustumCulled = false;
+      scene.add(page);
+    }
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.ready = this.grain();
     marks.watch(() => {
@@ -367,6 +384,26 @@ export class World {
     copy.blending = over ? CustomBlending : NoBlending;
     renderer.render(print, camera);
   }
+  /**
+   * The picture that is on the screen now becomes cloth on a bolt: it is kept, and rolled off the next
+   * ones. `way` is 1 going down the page.
+   */
+  keep(way: number, aspect: number): void {
+    const { renderer, old, copy, print, film, bolt } = this;
+    if (old.width !== film.width || old.height !== film.height)
+      old.setSize(film.width, film.height);
+    copy.uniforms['uShare']?.value.set(film.viewport.z / film.width, film.viewport.w / film.height);
+    copy.blending = NoBlending;
+    renderer.setRenderTarget(old);
+    renderer.render(print, this.camera);
+    renderer.setRenderTarget(null);
+    (bolt.uniforms['uPull']?.value as Vector3).set(0, way, aspect);
+  }
+  /** Lays what is left of the old picture over the new one. */
+  unroll(share: number): void {
+    (this.bolt.uniforms['uPull']?.value as Vector3).x = share;
+    this.renderer.render(this.over, this.camera);
+  }
   /** The first use of a shader costs far more than the next ones, so it happens on four hidden pixels. */
   warm(scene: Object3D, camera: PerspectiveCamera | OrthographicCamera, target = this.film): void {
     const { renderer } = this;
@@ -402,6 +439,16 @@ export class World {
   compilePage(): Promise<void> {
     return this.compile(this.print, this.camera, null);
   }
+  /** In a quiet moment, long before anybody goes far: the buffer for the old picture, and its shader. */
+  async warmBolt(): Promise<void> {
+    await this.compile(this.print, this.camera, this.old);
+    await this.compile(this.over, this.camera, null);
+    this.keep(1, 1);
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(0, 0, 1, 1);
+    this.unroll(0.5);
+    this.renderer.setScissorTest(false);
+  }
   /** Both ways of putting the buffer on the page, into one pixel that the next frame covers. */
   warmPage(): void {
     const { renderer, copy, print, camera } = this;
@@ -431,6 +478,7 @@ export class World {
   dispose(): void {
     this.shadow.dispose();
     this.film.dispose();
+    this.old.dispose();
     this.renderer.dispose();
   }
 }

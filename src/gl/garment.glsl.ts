@@ -159,8 +159,9 @@ float worn(vec2 q, vec3 fade, float edge, float years) {
 }
 // what a body and a wash press into the cloth: soft dents that no mesh is fine enough for
 vec2 dents(vec2 q) { return (grain(q * 6.).rg - .5) * .07 + (grain(q * 23. + .3).ba - .5) * .025; }
-// a lens opens for dark cloth: raw indigo is blue in the shade too, not a hole in the picture
-vec3 lift(vec3 c, float on) { return c * (1. + 1.35 * on * exp(-luma(c) * 24.)); }
+// a lens opens for dark cloth. That is said about the dye, before any light falls on it: what lies in
+// the shade of a fold stays as much darker than its crest as it is in the sun of the street
+vec3 lift(vec3 dye, float on) { return dye * (1. + .9 * on * exp(-luma(dye) * 24.)); }
 `;
 
 export const CLOTH_FRAG = /* glsl */ `
@@ -243,8 +244,9 @@ void main() {
   c.tilt *= 1. - halo * .6;
   c.tilt += dents(q) * uRoll;
   N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll * mix(1.35, .8, min(1., uYears * 1.6)));
-  float open = mix(1., vOpen, uRoll);
-  outColor = vec4(develop(lift(cotton(vPos, N, V, c.color, c.fuzz, sqrt(open)) * (.35 + .65 * open), uRoll) * uDim), 1.);
+  // even at the bottom of a fold there is some street left to see
+  float open = mix(1., .16 + .84 * vOpen, uRoll);
+  outColor = vec4(develop(cotton(vPos, N, V, lift(c.color, uRoll), c.fuzz, sqrt(open)) * (.35 + .65 * open) * uDim), 1.);
 }
 `;
 
@@ -254,7 +256,7 @@ vec3 copper(vec3 N, vec3 V, vec3 color, float open) {
   vec3 R = reflect(-V, N);
   vec3 seen = mix(uBounce * .42, uSky * 1.7, smoothstep(-.15, .35, R.y)) + vec3(.8, .8, .78) * smoothstep(.2, .7, -R.x) * .6;
   seen += uSunColor * 5. * pow(max(dot(R, uSun), 0.), 34.);
-  float f = pow(1. - max(dot(N, V), 0.), 5.);
+  float f = pow(clamp(1. - dot(N, V), 0., 1.), 5.);
   return color * (seen + uSunColor * max(dot(N, uSun), 0.) * .35) * (1. + f) * (.35 + .65 * open);
 }
 `;
@@ -336,8 +338,8 @@ void main() {
     open *= .6;
   }
   N = normalize(N + U * tilt.x + W * tilt.y);
-  vec3 lit = cotton(vPos, N, V, color, fuzz, sqrt(open)) * (.35 + .65 * open);
-  outColor = vec4(develop((vKind == 0 ? lift(lit, 1.) : lit) * uDim), 1.);
+  if (vKind == 0) color = lift(color, 1.);
+  outColor = vec4(develop(cotton(vPos, N, V, color, fuzz, sqrt(open)) * (.35 + .65 * open) * uDim), 1.);
 }
 `;
 export const STITCH_FRAG = /* glsl */ `

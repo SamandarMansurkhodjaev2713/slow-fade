@@ -10,25 +10,46 @@ uniform float uSeason, uStroll, uTime, uShade, uMilk, uNight, uWindow;
 // where words stand on the wall (pixels: left, bottom, right, top): fresh lime, no shade, no signs
 uniform vec4 uCalm[2];
 uniform vec2 uFresh; // how much of each patch has been painted
-float calm(vec4 brush) {
+float calm(vec4 brush, float hair) {
   float m = 0.;
   for (int i = 0; i < 2; i++) {
     vec4 r = uCalm[i];
     if (r.z < r.x) continue;
     vec2 d = max(r.xy - gl_FragCoord.xy, gl_FragCoord.xy - r.zw);
     float wide = min(r.w - r.y, r.z - r.x) * .42 + 1.;
-    // it was put on with a brush: the edge is torn along the strokes
-    float far = length(max(d, 0.)) / wide + (brush.r - .5) * .9 + (brush.b - .5) * .4 + (1. - uFresh[i]) * 1.5;
-    m = max(m, 1. - smoothstep(.30, .95, far - .1 * step(d.x, 0.) * step(d.y, 0.)));
+    // it was put on with a wide dry brush, stroke under stroke: each one ends at a place of its own, and
+    // towards the end the bristles run out of lime one after the other
+    float dry = max(d.x, 0.) / wide - .60 - (brush.r - .5) * .50, low = max(d.y, 0.) / wide - .34 - (brush.g - .5) * .30;
+    float run = smoothstep(-.34, .16, dry), side = smoothstep(-0.2, 0.02, low);
+    float left = 1. - max(run, side) - (1. - uFresh[i]) * 1.5;
+    m = max(m, smoothstep(-.09, .09, left - (hair * .92 + .04)) * step(.001, left));
   }
   return m;
 }
 
+float chance(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
+float chance(vec2 n) { return fract(sin(dot(n, vec2(12.9898, 78.233)) + 4.1414) * 43758.5453); }
+// long uneven dashes side by side, each beginning at a place of its own. They never repeat
+float fibre(vec2 p) {
+  float x = floor(p.x), t = p.x - x, sum = 0.;
+  t = t * t * (3. - 2. * t);
+  for (int i = 0; i < 2; i++) {
+    float c = x + float(i), y = p.y + chance(c) * 7., k = floor(y), u = y - k;
+    sum += mix(chance(vec2(c, k)), chance(vec2(c, k + 1.)), u * u * (3. - 2. * u)) * (i == 0 ? 1. - t : t);
+  }
+  return sum - .5;
+}
 vec4 grain(vec2 p) { return texture(uNoise, p); }
+// the same without corners between its points: a thread that swells may not show facets
+vec4 soft(vec2 p) { p = p * 256. + .5; vec2 f = fract(p); return grain((floor(p) + f * f * (3. - 2. * f) - .5) / 256.); }
+// pow of a number below nothing is no number at all, and one such point spreads into black squares
+float square(float x) { return x * x; }
 float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 
 // keeps hue in the highlights: the white wall must stay white and the red line red
 vec3 develop(vec3 c) {
+  // whatever went wrong in one point stays in that point
+  if ((floatBitsToUint(c.r + c.g + c.b) & 0x7f800000u) == 0x7f800000u) c = vec3(.03);
   float x = min(c.r, min(c.g, c.b));
   float offset = x < .08 ? x - 6.25 * x * x : .04;
   // but black cotton is not a hole: a little of the haze is left in it
@@ -55,39 +76,72 @@ const vec2 PITCH = vec2(.00043, .00054);
 // letters are drawn by a weft half as thick, two picks to every pick of the ground
 const float PICK = .00027;
 
-// one crossing: height of the thread on top, and how blue it is
-vec2 weave(vec2 p, float woven) {
-  if (woven > .5) {
-    // satin: fine white threads lie side by side, plump and not quite even, and every eighth crossing
-    // a blue one comes up like the prick of a pin
-    vec2 w = vec2(p.x, p.y * 2.);
-    float line = floor(w.y);
-    w.y += (grain(vec2(w.x * .017, line * .137)).r - .5) * .34;
-    vec2 c = floor(w), f = fract(w);
-    vec4 own = grain(vec2(w.x * .009 + c.y * .31, c.y * .173));
-    float v = (f.y - .5) * 2. / (.90 + .26 * own.g);
-    float round = sqrt(max(0., 1. - v * v));
-    float k = mod(c.x + 3. * c.y + floor(own.b * 3.), 8.);
-    float run = sin(3.14159 * clamp((k - .5 + f.x) / 7.5, 0., 1.));
-    vec4 fibre = grain(vec2(w.x * .030 + w.y * .09, w.y * .21));
-    float white = round * (.70 + .22 * run) + (fibre.r - .5) * .30 + (fibre.a - .5) * .12;
-    float u = (f.x - .5) * 2.;
-    float pin = k < .5 ? smoothstep(1.05, .55, length(vec2(u, (f.y - .5) * 1.5))) : 0.;
-    return vec2(mix(white, .42 + .2 * sqrt(max(0., 1. - u * u)), pin), pin * .8);
+// letters are satin: fine white threads lie side by side, plump and not quite even, and every eighth
+// crossing a blue one comes up like the prick of a pin. Height, and how blue it is
+vec2 satin(vec2 p) {
+  vec2 w = vec2(p.x, p.y * 2.);
+  float line = floor(w.y);
+  w.y += (grain(vec2(w.x * .017, line * .137)).r - .5) * .34;
+  vec2 c = floor(w), f = fract(w);
+  vec4 own = grain(vec2(w.x * .009 + c.y * .31, c.y * .173));
+  float v = (f.y - .5) * 2. / (.90 + .26 * own.g);
+  float round = sqrt(max(0., 1. - v * v));
+  float k = mod(c.x + 3. * c.y + floor(own.b * 3.), 8.);
+  float run = sin(3.14159 * clamp((k - .5 + f.x) / 7.5, 0., 1.));
+  vec4 fibre = grain(vec2(w.x * .030 + w.y * .09, w.y * .21));
+  float white = round * (.70 + .22 * run) + (fibre.r - .5) * .30 + (fibre.a - .5) * .12;
+  float u = (f.x - .5) * 2.;
+  float pin = k < .5 ? smoothstep(1.05, .55, length(vec2(u, (f.y - .5) * 1.5))) : 0.;
+  return vec2(mix(white, .42 + .2 * sqrt(max(0., 1. - u * u)), pin), pin * .8);
+}
+
+/** The thread that lies on top at one place of the cloth. */
+struct Yarn {
+  float high;
+  bool warp;
+  vec2 tilt;
+  float round, run, id, own; // across its back from edge to edge, along it, which one, how dark it was dyed
+};
+// Every thread is a rope of its own. It goes over three and dives under the fourth, swells and thins,
+// and is hidden wherever a neighbour lies higher: no thread ends at the edge of a square
+Yarn crossing(vec2 p) {
+  p.x += (soft(vec2(p.x * .0137, p.y * .0021)).r - .5) * .9;
+  p.y += (soft(vec2(p.x * .0023, p.y * .0171)).g - .5) * .7;
+  Yarn top = Yarn(-.55, true, vec2(0), 1., 0., 0., .5);
+  vec2 cell = floor(p), side = sign(p - cell - .5);
+  for (int i = 0; i < 2; i++) {
+    float c = cell.x + float(i) * side.x, own = chance(c);
+    vec4 slub = soft(vec2(c * .1371 + .013, p.y * .0016));
+    float a = mod(p.y - .5 + (own - .5) * .5 - c + 2., 4.) - 2., d = abs(a), t = clamp((d - .16) / .86, 0., 1.);
+    float up = t * t * (3. - 2. * t), wide = (.53 + .30 * (slub.b - .5)) * mix(.52, 1.20, up);
+    float u = (p.x - c - .5 - (slub.g - .5) * .34) / wide;
+    if (abs(u) < 1.) {
+      float z = mix(-.95, .22, up) + .20 * sin(d * .7854) + .64 * sqrt(1. - u * u);
+      if (z > top.high) top = Yarn(z, true, vec2(u * 1.05, -sign(a) * (17. * t * t * (1. - t) * (1. - t) + .22 * cos(d * .7854))), u, p.y, own, slub.a);
+    }
   }
-  p.x += (grain(vec2(p.x * .0137, p.y * .0021)).r - .5) * .55;
-  p.y += (grain(vec2(p.x * .0023, p.y * .0171)).g - .5) * .4;
-  vec2 c = floor(p), f = fract(p);
-  float thick = .84 + .5 * (grain(vec2(c.x * .137, p.y * .0043)).b - .5);
-  float k = mod(c.x - c.y, 4.);
-  bool warp = k > .5;
-  float u = (f.x - .5) / thick * 2., v = (f.y - .5) * 2., a;
-  if (warp) a = sqrt(max(0., 1. - u * u)) * (.60 + .40 * sin(3.14159 * clamp((3. - k + f.y) / 3., 0., 1.)));
-  else a = sqrt(max(0., 1. - v * v * 1.1)) * (.30 + .24 * sin(3.14159 * f.x));
-  // cotton is hairy: fibres lie along the thread and catch light one by one
-  vec4 fibre = grain(warp ? vec2(p.x * .17 + p.y * .021, p.y * .034) : vec2(p.x * .034, p.y * .17 + p.x * .021));
-  a += (fibre.r - .5) * .24 + (fibre.a - .5) * .12;
-  return vec2(a, warp ? 1. : 0.);
+  for (int i = 0; i < 2; i++) {
+    float r = cell.y + float(i) * side.y, own = chance(r + .5);
+    vec4 slub = soft(vec2(p.x * .0016, r * .1173 + .41));
+    float a = mod(p.x - .5 - r + 2., 4.) - 2., d = abs(a), t = clamp((d - .30) / .66, 0., 1.);
+    float up = 1. - t * t * (3. - 2. * t), wide = (.47 + .20 * (slub.r - .5)) * mix(.8, 1.04, up);
+    float v = (p.y - r - .5 - (slub.b - .5) * .22) / wide;
+    if (abs(v) < 1.) {
+      float z = mix(-.9, -.08, up) + .46 * sqrt(1. - v * v);
+      if (z > top.high) top = Yarn(z, false, vec2(sign(a) * 17. * t * t * (1. - t) * (1. - t), v * .95), v, p.x, own, slub.a);
+    }
+  }
+  return top;
+}
+// hairs climb round a thread on a slant, and every few of them lie together
+vec2 ply(Yarn y, float near, inout vec2 tilt) {
+  float theta = asin(clamp(y.round, -1., 1.)), climb = theta * .62 + y.run * (y.warp ? .62 : .74) + y.id * 3.;
+  vec4 a = grain(vec2(climb * .23, y.run * .013 + y.id * 3.1)), b = grain(vec2(climb * .71, y.run * .034 - y.id * 1.7));
+  float lie = abs(fract(climb + (a.g - .5) * .5) - .5) * 2., groove = mix(1., smoothstep(.0, .42, lie), near);
+  float hair = ((a.r - .5) * .9 + (b.r - .5) * .8) * near;
+  float roll = (lie - .5) * .45 * (1. - groove) + hair * .5;
+  tilt += y.warp ? vec2(roll, 0.) : vec2(0., roll);
+  return vec2(groove, hair);
 }
 
 // from the skin of a rope-dyed thread to its white middle
@@ -103,69 +157,88 @@ struct Cloth { vec3 color; vec2 tilt; float fuzz; };
 Cloth reverse(vec2 q) {
   vec2 p = vec2(-q.x, q.y) / PITCH;
   float px = max(length(dFdx(p)), length(dFdy(p)));
-  float near = 1. - smoothstep(.34, .85, px), mid = 1. - smoothstep(1.1, 2.4, px);
+  float near = 1. - smoothstep(.34, .85, px), mid = 1. - smoothstep(1.1, 2.4, px), afar = smoothstep(.8, 1.8, px), glint = 0.;
   float k = fract((p.x - p.y) / 4.);
   float rib = (smoothstep(0., .25, k) - smoothstep(.75, 1., k)) * mid;
   float slub = grain(vec2(q.x * 9., q.y * 170.)).g - .5, soil = grain(q * 6.).b;
+  if (afar > 0.) {
+    float f = exp2(floor(log2(1. / (34. * px * PITCH.x)) + .5));
+    glint = (grain(vec2(dot(q, vec2(-.62, .78)) * .11, dot(q, vec2(.78, .62))) * f).g - .5) * afar;
+  }
   Cloth o;
-  o.color = mix(vec3(.060, .083, .130), vec3(.265, .285, .305), mix(.72, .12 + .95 * rib, mid)) * (.92 + .5 * slub) * (.86 + .26 * soil);
+  o.color = mix(vec3(.070, .092, .136), vec3(.310, .330, .350), mix(.76, .30 + .90 * rib, mid)) * (.92 + .5 * slub + .45 * glint) * (.86 + .26 * soil);
   o.tilt = vec2(0); o.fuzz = .9;
   if (near > 0.) {
-    const float e = .16;
-    // white floats lie across, blue shows through where the warp dives
-    vec2 t = p + (grain(p * vec2(.011, .013)).rg - .5) * vec2(.4, .5);
-    vec2 c = floor(t), f = fract(t);
-    float n = mod(c.x - c.y, 4.);
-    bool blue = n < .5;
-    float v = (f.y - .5) * 2. / (.92 + .3 * (grain(vec2(c.y * .137, t.x * .004)).b - .5)), u = (f.x - .5) * 2.;
-    float a = blue ? sqrt(max(0., 1. - u * u)) * .50 : sqrt(max(0., 1. - v * v)) * (.58 + .42 * sin(3.14159 * (n - 1. + f.x) / 3.));
-    vec4 fibre = grain(blue ? vec2(t.x * .17, t.y * .034) : vec2(t.x * .034, t.y * .17));
-    a += (fibre.r - .5) * .26;
-    vec3 thread = blue ? indigo(.16 + .3 * fibre.g) * 1.3 : vec3(.40, .415, .425) * (.86 + .28 * fibre.a);
-    o.color = mix(o.color, thread * (.20 + .80 * smoothstep(-.05, .85, a)), near);
-    o.tilt = (blue ? vec2(u * .5, 0.) : vec2(0., -v * .62)) * near;
+    // the same crossings seen from behind: white floats lie across, and blue shows where one comes up
+    Yarn y = crossing(p.yx);
+    vec2 tilt = y.tilt;
+    float fine = 1. - smoothstep(.07, .20, px);
+    vec2 spin = vec2(1., 0.);
+    if (fine > 0.) spin = ply(y, fine, tilt);
+    float shade = .16 + .84 * smoothstep(-.50, .98, y.high * (.8 + .2 * spin.x) + spin.y * .12);
+    vec3 thread = y.warp ? vec3(.385, .40, .405) * (.82 + .34 * y.own) * (1. + spin.y * .3) : indigo(.16 + .3 * y.own) * 1.3;
+    o.color = mix(o.color, thread * shade, near);
+    o.tilt = vec2(-tilt.y, tilt.x) * .62 * near;
   }
   return o;
 }
 
+const float BLUE = .96, PALE = .78;
 /** q: metres of cloth, y up. wear: 0 raw, 1 white. woven: 1 where the weft floats and draws letters. */
 Cloth denim(vec2 q, float wear, float woven) {
   vec2 p = q / PITCH;
   float px = max(length(dFdx(p)), length(dFdy(p)));
-  float near = 1. - smoothstep(.22, .46, px);
-  float mid = 1. - smoothstep(.75, 1.7, px);
+  float near = 1. - smoothstep(.24, .50, px);
+  float mid = 1. - smoothstep(1., 2., px);
+  float afar = smoothstep(.26, .62, px);
   Cloth o;
   // uneven yarn: short soft slubs, never long enough to read as stripes
-  float streak = (grain(vec2(q.x * 57., q.y * 19.)).r - .5) * .32 + (grain(vec2(q.x * 170., q.y * 46.)).g - .5) * .5 * (1. - smoothstep(1.4, 5., px));
-  float cloud = grain(q * 4.1).b - .5;
-  float w = wear + streak * (.03 + .16 * wear) + cloud * .10 * wear;
-  float diag = 0.;
-  if (mid > 0.) {
-    // one soft wave to a rib: an edge any harder than that would shimmer
-    diag = (.5 + .5 * cos((p.x - p.y) * 1.5708 - 3.1416)) * mid * (1. - near);
+  vec4 slubs = grain(vec2(q.x * 57., q.y * 19.));
+  float streak = (slubs.r - .5) * .32, cloud = grain(q * 4.1).b - .5, salt = 0.;
+  // From one thread in a pixel on single ones cannot be seen, but their unevenness can: an upright hatch
+  // of darker and paler blue, and white dust that lies along the ribs. Both are taken as fine as the
+  // screen can show them and never finer, so nothing crawls when the pair walks
+  if (afar > 0.) {
+    float fit = log2(1.05 * px * PITCH.x), whole = floor(fit), part = fit - whole, f = exp2(-whole);
+    vec2 warp = vec2(q.x, q.y * .085) * f, rib = vec2(dot(q, vec2(.78, -.62)), dot(q, vec2(.62, .78)) * .21) * f;
+    streak = streak * (1. - .5 * afar) + mix(fibre(warp), fibre(warp * .5 + 71.), part) * .80 * afar;
+    salt = mix(fibre(rib + 13.), fibre(rib * .5 + 37.), part) * .90 * afar;
   }
-  // rubbing takes the ribs, and the furrows between them stay blue
-  vec3 skin = indigo(w * mix(1., .40 + 1.02 * diag, mid));
-  const vec3 weft = vec3(.56, .58, .60);
-  vec3 stained = mix(vec3(.10, .14, .22), weft, smoothstep(.05, .7, wear) * .75 + .08);
-  vec3 wrong = weft * .82;
-  // from an arm's length twill is dark ribs with grey dust between them, and no two threads are as thick
-  float rib = mix(.86, .44 + .74 * diag, mid);
-  o.color = mix(skin * rib * (1. + streak * .55 + cloud * .25) + stained * (.028 + .085 * (1. - diag) * mid), wrong, woven);
-  o.tilt = vec2(0);
+  float w = wear + streak * (.03 + .16 * wear) + cloud * .10 * wear;
+  // the ribs: a white pick looks out between two blue floats, and the next one beside it a step higher
+  float phase = (p.x - p.y) * 1.5708 - 3.1416 + (slubs.g - .5) * 1.4, rib = (1. - near) * mid * clamp(.60 + 1.7 * salt + 1.1 * streak, .06, 1.1);
+  float dust = clamp(.18 * (1. - .95 * cos(phase) * rib + 1.5 * salt), 0., 1.);
+  float gone = smoothstep(0., .6, wear);
+  // what the threads below give back when they are too small to be seen one by one
+  vec3 blue = indigo(w * (1.03 + .16 * cos(phase) * rib)) * BLUE * (1. + streak * 1.1 + cloud * .25) * (1. + .22 * cos(phase) * rib);
+  vec3 pale = mix(vec3(.080, .105, .165), vec3(.60, .605, .59), .03 + .80 * gone) * PALE * (1. + streak * .5);
+  o.color = mix(mix(blue, pale, dust), vec3(.46, .475, .49), woven);
+  o.tilt = (vec2(.72, -.69) * (sin(phase) * rib * .42 + salt * .07) + vec2(streak * .10, 0.)) * (1. - woven);
   o.fuzz = .5;
   if (near > 0.) {
-    const float e = .16;
-    vec2 h = weave(p, woven);
-    float hx = weave(p + vec2(e, 0), woven).x, hy = weave(p + vec2(0, e), woven).x;
-    // rubbing takes the crowns first; the valleys keep their blue for years
-    float local = w * (.30 + .95 * smoothstep(.15, .95, h.x)) + (h.x - .62) * .16 * smoothstep(0., .12, wear);
-    float shade = mix(.16, .34, woven) + mix(.84, .66, woven) * smoothstep(-.05, .82, h.x);
-    vec3 blue = mix(indigo(local) * 1.25, indigo(.40) * 1.6, woven) * shade;
-    vec3 white = mix(mix(vec3(.10, .13, .20), weft, .16 + .69 * smoothstep(0., .6, wear)), vec3(.86, .87, .86), woven) * shade;
-    vec3 c = mix(white, blue, h.y);
+    vec3 c; vec2 tilt;
+    if (woven > .5) {
+      const float e = .16;
+      vec2 h = satin(p);
+      float shade = .34 + .66 * smoothstep(-.05, .82, h.x);
+      c = mix(vec3(.86, .87, .86), indigo(.40) * 1.6, h.y) * shade;
+      tilt = vec2(h.x - satin(p + vec2(e, 0)).x, h.x - satin(p + vec2(0, e)).x) / e * .85;
+    } else {
+      Yarn y = crossing(p);
+      tilt = y.tilt;
+      float fine = 1. - smoothstep(.07, .20, px);
+      vec2 spin = vec2(1., 0.);
+      if (fine > 0.) spin = ply(y, fine, tilt);
+      // rubbing takes the crowns first; where a thread dives it keeps its blue for years
+      float crown = y.high * (.80 + .20 * spin.x) + spin.y * .12;
+      float shade = .07 + .93 * smoothstep(-.50, .98, crown);
+      shade *= (shade * .35 + .65) * mix(1., .52 + .55 * spin.x, .75);
+      if (y.warp) c = indigo(w * (.16 + 1.08 * smoothstep(.25, 1.05, crown)) + (.02 + .10 * w) * (y.own - .5) + spin.y * .16 * smoothstep(0., .2, wear)) * 1.42 * (.66 + .68 * y.own) * (1. + spin.y * .45);
+      else c = mix(vec3(.080, .105, .165), vec3(.60, .605, .59), .03 + .80 * smoothstep(0., .6, wear)) * (1. + spin.y * .45) * (.80 + .40 * y.own) * 1.25;
+      c *= shade;
+    }
     o.color = mix(o.color, c, near);
-    o.tilt = (vec2(h.x - hx, h.x - hy) / e) * .85 * near;
+    o.tilt = mix(o.tilt, tilt * .72, near);
   }
   return o;
 }
@@ -194,7 +267,15 @@ float shaded(vec3 pos, vec3 n) {
   float wide = clamp((depth - sum / hits) * .055, .0012, .02);
   float lit = 0.;
   for (int i = 0; i < 12; i++) lit += step(depth, texture(uShadow, s.xy + r * DISC[i] * wide).r);
-  return lit / 12.;
+  if (lit < .5 || lit > 11.5 || wide < .003) return lit / 12.;
+  // only the soft edge itself is looked at more closely: with few looks it falls apart into dots
+  vec2 v = r * vec2(1., 0.);
+  const mat2 GOLD = mat2(-.73736888, .67549029, -.67549029, -.73736888);
+  for (int i = 0; i < 28; i++) {
+    lit += step(depth, texture(uShadow, s.xy + v * sqrt((float(i) + .5) / 28.) * wide).r);
+    v = GOLD * v;
+  }
+  return lit / 40.;
 }
 
 // trees across the road. Their shade slides past as the pair walks, and thins out by winter

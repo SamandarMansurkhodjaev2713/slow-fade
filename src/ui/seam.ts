@@ -1,8 +1,8 @@
 import { clamp } from '../motion/ease';
 
 /** Time to rip the seam open and to sew it shut again, seconds. */
-const RIP = 0.72;
-const SEW = 0.46;
+const RIP = 0.62;
+const SEW = 0.42;
 const STEP = 15;
 
 /** The wrong side of the cloth: three white threads out of four, the blue only looks through. */
@@ -33,6 +33,8 @@ export class Seam {
   private readonly labels = [...document.querySelectorAll<HTMLElement>('.lining [data-tag]')];
   private readonly pattern = lining();
   private open = false;
+  /** Where a link of the menu has led on this very page: that is where the focus goes. */
+  private led: HTMLElement | null = null;
   private at = 0;
   private last = 0;
   private frame = 0;
@@ -52,9 +54,15 @@ export class Seam {
     });
     dialog.addEventListener('click', (e) => {
       const link = e.target instanceof Element ? e.target.closest('nav a') : null;
-      if (link instanceof HTMLAnchorElement && link.hash && link.pathname === location.pathname)
+      if (link instanceof HTMLAnchorElement && link.hash && link.pathname === location.pathname) {
+        this.led = document.getElementById(link.hash.slice(1));
         this.set(false);
+      }
+      // the bare lining is the way out as well
+      else if (!link && e.target instanceof Element && !e.target.closest('a, button, .small'))
+        if (!this.pinched) this.set(false);
     });
+    this.pinch(dialog);
     addEventListener('resize', () => {
       this.stretch();
       if (dialog.open) this.measure();
@@ -67,6 +75,40 @@ export class Seam {
       this.draw(0.5);
       this.draw(0);
     });
+  }
+  /** A finger pulls the edges of the seam back together, towards the side it was opened from. */
+  private pinched = false;
+  private pinch(dialog: HTMLDialogElement): void {
+    let from: { x: number; y: number; at: number } | null = null;
+    dialog.addEventListener('pointerdown', (e) => {
+      this.pinched = false;
+      from =
+        e.pointerType === 'touch' && this.open ? { x: e.clientX, y: e.clientY, at: this.at } : null;
+    });
+    dialog.addEventListener('pointermove', (e) => {
+      if (!from || !this.open) return;
+      const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+      if (!this.pinched && (dx < 14 || dx < Math.abs(dy) * 1.4)) return;
+      if (!this.pinched) {
+        // caught while it is still being ripped, it obeys the finger from there
+        cancelAnimationFrame(this.frame);
+        [this.pinched, from.at] = [true, this.at];
+      }
+      this.at = clamp(from.at - Math.max(0, dx - 14) / this.size.w, 0.02, 0.9999);
+      this.draw(this.at);
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const)
+      dialog.addEventListener(type, () => {
+        from = null;
+        if (!this.pinched) return;
+        if (this.at < 0.8) this.set(false);
+        else this.go();
+      });
+  }
+  private go(): void {
+    this.last = performance.now();
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(this.run);
   }
   private stretch(): void {
     const { canvas } = this;
@@ -97,9 +139,7 @@ export class Seam {
       this.fresh = true;
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.at = open ? 1 : 0;
-    this.last = performance.now();
-    cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(this.run);
+    this.go();
   }
   private fresh = false;
   private readonly run = (now: number): void => {
@@ -123,7 +163,8 @@ export class Seam {
     else if (!this.open) {
       this.dialog?.close();
       // not every browser counts a pressed button as focused
-      this.button?.focus({ preventScroll: true });
+      (this.led ?? this.button)?.focus({ preventScroll: true });
+      this.led = null;
     }
   };
 
@@ -221,7 +262,7 @@ export class Seam {
       }
     }
     this.labels.forEach((label, i) => {
-      const show = clamp((this.gap((this.tops[i] ?? 0) / h, at) - 0.5) * 2.4);
+      const show = clamp((this.gap((this.tops[i] ?? 0) / h, at) - 0.36) * 2.6);
       label.style.opacity = String(Math.min(1, show * 1.6));
       label.style.transform =
         show >= 1

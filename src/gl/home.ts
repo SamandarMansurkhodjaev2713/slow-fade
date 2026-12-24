@@ -1,7 +1,9 @@
 import { Vector2, Vector3 } from 'three';
+import type { Air, Voice } from '../audio/voices';
 import { onLanguage } from '../content';
 import { clamp, follow, mix, smooth, span } from '../motion/ease';
 import { Journey } from '../motion/journey';
+import { patience } from '../motion/patience';
 import { BY_HEM } from '../state/cuts';
 import { marks } from '../state/marks';
 import { firstTime } from '../state/store';
@@ -10,7 +12,7 @@ import { Director, season } from './director';
 import { Label } from './label';
 import { Garment, KNEE, worn } from './garment';
 import { Signs, things, Words } from './print';
-import { LAP, type Place, type Shot, TALL, WIDE } from './shots';
+import { LAP, type Place, type Shot, SQUARE, TALL, WIDE } from './shots';
 import { breath, idle, scaleOf, type Scenery, Stage } from './stage';
 import { painter } from './world';
 
@@ -24,12 +26,18 @@ const REST = 0.0168;
 export interface HomeEvents {
   readonly marked: () => void;
   /** One pass of the shuttle, one footfall, or the speed of a hand on the cloth. */
-  readonly sound: (what: 'pick' | 'step' | 'rub', force: number) => void;
+  readonly sound: (what: Voice, force?: number) => void;
   /** The leg has a new width: 0 the narrowest cut, 2 the widest. */
   readonly hem: (at: number) => void;
+  /** What there is to hear at this place of the page. */
+  readonly air: (air: Air) => void;
+  /** The pair has not come: the walk goes on in printed pictures. */
+  readonly lost: () => void;
 }
 /** Rounds of two steps between two numbers: as far as they stand from each other on the wall. */
 const ROUNDS = 3;
+/** Where among the cuts each of them, from the narrowest, is on the pair: a share of the way. */
+const SHOWN = [0.88, 0.12, 0.49] as const;
 /** How much nearer to the wall it stands when there is something to sit on. */
 const BACK = 0.42;
 const GAP = ROUNDS * Garment.STRIDE;
@@ -65,6 +73,7 @@ export class Home implements Scenery {
   private readonly signs = new Signs();
   private readonly label: Label;
   private readonly html = document.documentElement;
+  private readonly tools = document.querySelector('.tools');
   private shots: Record<Place, Shot> = WIDE;
   private tall = false;
   private metres = scaleOf(1440);
@@ -83,8 +92,6 @@ export class Home implements Scenery {
   private readonly under = document.querySelector<HTMLElement>('.under');
   private readonly centre = new Vector3(0.0715, 0.472, 0.1413);
   private readonly feet = [new Vector3(), new Vector3()] as const;
-  /** The pair fades in for whoever scrolled before it had arrived. */
-  private known = 0;
   /** Where the mouse is across the screen, -1 to 1: the pair turns a little after it. */
   private lean = 0;
   private leaned = 0;
@@ -120,10 +127,13 @@ export class Home implements Scenery {
     const { world } = this.stage;
     const { renderer, scene, camera } = world;
     for (const part of world.street) part.visible = false;
-    const pair = this.pair.load().then(
-      () => true,
-      () => false,
-    );
+    const pair = Promise.race([
+      this.pair.load().then(
+        () => true,
+        () => false,
+      ),
+      patience(),
+    ]);
     await Promise.all([
       world.compile(world.sheet, camera),
       world.compilePage(),
@@ -136,8 +146,15 @@ export class Home implements Scenery {
     world.warmPage();
     this.listen();
     await breath();
+    if (this.html.classList.contains('flat')) return;
     this.stage.play(this);
+    // in the first frame the words of the other places are already gone
+    this.journey.speak(scrollY);
     this.html.classList.add('live');
+    this.links();
+    // opened in the middle, the page is there at once: the camera does not run down the whole street
+    this.y = this.lastY = scrollY;
+    this.place = this.journey.at(this.y);
     onLanguage(() => this.embroider());
     marks.watch(this.stir);
     addEventListener('scroll', this.stir, { passive: true });
@@ -145,8 +162,11 @@ export class Home implements Scenery {
       this.journey.measure();
       this.stir();
     }).observe(document.body);
-    // without the pair the page keeps its cloth, its words and its shop
-    if (!(await pair)) return void this.html.classList.add('ready');
+    // without the pair the page keeps its words, its pictures and its shop
+    if (!(await pair)) {
+      this.stage.stop();
+      return this.events.lost();
+    }
     const compiled = Promise.all([
       world.compile(scene, camera),
       world.compile(world.shadowScene, camera, world.shadow),
@@ -176,6 +196,7 @@ export class Home implements Scenery {
       () => world.warm(world.ledge, camera),
       () => world.warm(this.bench.sheet, this.bench.camera),
       () => world.warm(this.bench.yarn, this.bench.camera),
+      () => void world.warmBolt(),
     ];
     for (const step of steps) {
       await idle();
@@ -185,9 +206,11 @@ export class Home implements Scenery {
     this.pair.where(KNEE, this.centre);
     world.uniforms.uCentre.value.copy(this.centre);
     this.baked = true;
-    this.known = this.place > 0.05 ? 0 : 1;
-    this.html.classList.add('ready');
     this.stir();
+    // it stands where its photograph has been standing, and is drawn before that is taken away
+    await breath();
+    await breath();
+    this.html.classList.add('ready');
     // in the order they are met on the way down
     const { pair: denim } = this;
     for (const lesson of [
@@ -222,14 +245,21 @@ export class Home implements Scenery {
 
   resize(w: number, h: number): void {
     this.tall = w / h < 0.9;
-    this.shots = this.tall ? TALL : WIDE;
+    // the waist of a whole pair ends about here; the labels of the header may not lie on it
+    const waist = 0.57 * w + 0.155 * h;
+    const beside = (this.tools?.getBoundingClientRect().left ?? w) > waist;
+    this.shots = this.tall ? TALL : beside ? WIDE : SQUARE;
     this.room = this.tall ? Math.max(1, 0.5 / (w / h)) : Math.max(1, 1.25 / (w / h));
     this.metres = scaleOf(w);
     this.bench.resize(w, h);
     this.journey.measure();
     this.journey.speak(this.y);
-    const title = document.querySelector('.hero h1');
-    if (title) this.words.weave(title, this.metres, w, h);
+    this.words.weave(
+      [...document.querySelectorAll('.hero h1, .hero .woven-size:not([hidden])')],
+      this.metres,
+      w,
+      h,
+    );
     this.dirty = 2;
   }
 
@@ -274,10 +304,24 @@ export class Home implements Scenery {
     );
     for (const type of ['pointerup', 'pointerleave', 'pointercancel'] as const)
       addEventListener(type, () => (last = null));
+    // whoever only presses the cloth finds a fingertip on it
+    document.querySelector('[data-rub]')?.addEventListener('click', (e) => {
+      if (!(e instanceof MouseEvent) || this.place > 0.02 || this.loom >= 0) return;
+      marks.rubClose(
+        (e.clientX - this.stage.width / 2) * this.metres,
+        (this.stage.height / 2 - e.clientY) * this.metres,
+        0.0034,
+        0.3,
+      );
+      this.events.sound('rub', 0.6);
+      marks.stroke();
+      this.events.marked();
+    });
     this.grip();
     const skip = (): void => this.finish();
     for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const)
       addEventListener(type, skip, { passive: true });
+    addEventListener('scroll', () => scrollY > 8 && skip(), { passive: true });
   }
 
   /** The pair can be rubbed wherever it stands: with a pressed mouse, or with a finger going sideways. */
@@ -286,24 +330,45 @@ export class Home implements Scenery {
     const at = new Vector2();
     let down = false;
     let rest = 0;
+    let looked = 0;
+    let dragged = false;
+    const under = (x: number, y: number): readonly [0 | 1, number, number] | null => {
+      const { width, height, world } = this.stage;
+      return this.pair.touch((x / width) * 2 - 1, 1 - (y / height) * 2, world.camera);
+    };
     const lift = (): void => void (down = false);
     walk?.addEventListener('pointerdown', (e) => {
       if (e.button || (e.target instanceof Element && e.target.closest('a, button'))) return;
       down = true;
+      dragged = false;
       at.set(e.clientX, e.clientY);
+    });
+    walk?.addEventListener('click', (e) => {
+      if (dragged || !this.pair.ready || !this.baked) return;
+      if (e.target instanceof Element && e.target.closest('a, button')) return;
+      const place = under(e.clientX, e.clientY);
+      if (!place || !marks.rubBody(...place, 0.55, 1.5)) return;
+      this.events.sound('rub', 0.6);
+      marks.stroke();
     });
     walk?.addEventListener(
       'pointermove',
       (e) => {
-        if (!down || !this.pair.ready || this.loom >= 0) return;
+        if (!this.pair.ready || this.loom >= 0) return;
+        if (!down) {
+          // over the cloth the pointer is a fingertip
+          if (e.pointerType !== 'mouse' || e.timeStamp - looked < 110) return;
+          looked = e.timeStamp;
+          walk.classList.toggle('near', this.baked && !!under(e.clientX, e.clientY));
+          return;
+        }
         const way = Math.hypot(e.clientX - at.x, e.clientY - at.y);
         if (way < 3) return;
-        const { width, height, world } = this.stage;
+        dragged = true;
         const steps = Math.min(6, Math.ceil(way / 14));
         let hit = false;
         for (let i = 1; i <= steps; i++) {
-          const [x, y] = [mix(at.x, e.clientX, i / steps), mix(at.y, e.clientY, i / steps)];
-          const place = this.pair.touch((x / width) * 2 - 1, 1 - (y / height) * 2, world.camera);
+          const place = under(mix(at.x, e.clientX, i / steps), mix(at.y, e.clientY, i / steps));
           if (place && marks.rubBody(...place, 0.09, 0.62)) hit = true;
         }
         at.set(e.clientX, e.clientY);
@@ -315,6 +380,34 @@ export class Home implements Scenery {
       { passive: true },
     );
     for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, lift);
+  }
+
+  /**
+   * The words hang still while the page goes by, so a link to one of them has nowhere to scroll to by
+   * itself. It goes to the place, and among the cuts to the part of the way where that cut is shown.
+   */
+  private links(): void {
+    const visit = (hash: string): boolean => {
+      const el = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+      const name = el?.closest<HTMLElement>('[data-at]')?.dataset['at'];
+      if (!el || !name) return false;
+      const cut = BY_HEM.findIndex((k) => k === el.id);
+      this.pick = null;
+      this.journey.go(name, SHOWN[cut] ?? 0.5);
+      return true;
+    };
+    document.addEventListener('click', (e) => {
+      if (this.html.classList.contains('flat')) return;
+      const link = e.target instanceof Element ? e.target.closest('a') : null;
+      if (!link?.hash || link.pathname !== location.pathname) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !visit(link.hash)) return;
+      e.preventDefault();
+      if (link.hash !== location.hash) history.pushState(null, '', link.hash);
+    });
+    const [came] = performance.getEntriesByType('navigation');
+    // coming back or reloading, the page is where it was left
+    if (came instanceof PerformanceNavigationTiming && came.type === 'navigate')
+      visit(location.hash);
   }
 
   /** The hand on the leg: where it pulls to, or nothing when it has let go. */
@@ -365,20 +458,20 @@ export class Home implements Scenery {
     this.rush = follow(this.rush, Math.abs(this.y - this.lastY) / this.stage.height / dt, 5, dt);
     this.lastY = this.y;
     const target = calm ? Math.round(journey.at(this.y)) : journey.at(this.y);
-    // thrown across several places, the camera does not travel through all of them: it cuts to the
-    // last stretch of the way and hurries
+    // thrown across several places, the camera does not travel through all of them: the old picture is
+    // pulled off like cloth from a bolt, and the new one is already there
     const behind = target - this.place;
-    if (Math.abs(behind) > 1.7) this.place = target - Math.sign(behind) * 0.8;
+    if (Math.abs(behind) > 1.15 && !calm) this.pullOff(Math.sign(behind), target);
     this.place = calm
       ? target
       : follow(this.place, target, 9 + 9 * Math.max(0, Math.abs(behind) - 0.6), dt);
     if (Math.abs(this.place - target) < 0.0004) this.place = target;
-    const t = this.place;
+    // until the pair is here the first screen stays: over it there are photographs
+    const t = this.baked ? this.place : 0;
     const weaving = this.weave(dt);
     this.quiet();
 
-    if (this.baked) this.known = calm ? 1 : Math.min(1, this.known + dt * 2.2);
-    const first = clamp(t) * smooth(this.known);
+    const first = clamp(t);
     const rolled = smooth(span(first, 0.08, 0.62));
     const flat = rolled <= 0;
     const why = journey.index('why');
@@ -450,18 +543,25 @@ export class Home implements Scenery {
       u.uSun.value.set(x, y, z);
       [u.uShade.value, u.uHasShadow.value, u.uNight.value] = [shade, cast, night];
     }
+    this.whole = !(cloth && street);
+    this.listenTo(t, f);
+    if (this.pulled < 1) {
+      this.pulled = Math.min(1, this.pulled + dt / 0.52);
+      // it takes a moment to get a roll of cloth going, and it leaves at full speed
+      if (this.pulled < 1) world.unroll(this.pulled ** 1.35 * (1.12 - 0.12 * this.pulled));
+    }
     this.dirty--;
     return (
       weaving ||
+      this.pulled < 1 ||
       sewing ||
       turning ||
       painting ||
       this.dirty > 0 ||
       this.place !== target ||
       this.rush > 0.01 ||
-      (this.known > 0 && this.known < 1) ||
       Math.abs(this.leaned - (calm || flat ? 0 : this.lean)) > 0.004 ||
-      (alive && (airy || cloth))
+      (alive && (airy || cloth || this.baked))
     );
   }
 
@@ -641,7 +741,11 @@ export class Home implements Scenery {
     director.stand(hold, to.angle * swing, to.rise * swing, r);
     director.lens(mix(HERO_FOV, to.fov, first), to.shift[0] * swing, to.shift[1] * swing, r);
     world.uniforms.uBlur.value = mix(2.4, to.blur, swing);
-    world.uniforms.uShade.value = smooth(span(first, 0.35, 0.8));
+    // on the first screen, too, a branch stirs somewhere above: its shade comes over the cloth and leaves
+    world.uniforms.uShade.value = Math.max(
+      0.55 * (1 - smooth(span(first, 0, 0.3))),
+      smooth(span(first, 0.35, 0.8)),
+    );
   }
 
   /** Half of what the picture shows, metres: from a pair on the street down to one thread, in one move. */
@@ -714,6 +818,37 @@ export class Home implements Scenery {
     this.embroider();
   }
 
+  /** 0 to 1 while the old picture is being rolled up. */
+  private pulled = 1;
+  private pullOff(way: number, target: number): void {
+    // while one roll is on its way, nothing more is put on it: the pictures under it just change
+    if (this.pulled >= 1 && this.baked && this.whole) {
+      this.stage.world.keep(way, this.stage.width / this.stage.height);
+      this.pulled = 0;
+      this.events.sound('pull');
+    }
+    this.place = target;
+  }
+  /** Out of the cloth into the wind, past a lamp in the evening, and back into one thread. */
+  private listenTo(t: number, f: number): void {
+    const u = this.stage.world.uniforms;
+    const out = smooth(span(t, 0.2, 0.85));
+    const inside = f > 0.5 ? 0.35 : smooth(span(f, -0.9, -0.2));
+    const next: Air = {
+      wind: out * (0.55 + 0.45 * clamp(this.rush * 0.6)) * (1 - 0.6 * inside),
+      leaves: out * u.uSeason.value * (1 - this.night) * (1 - inside),
+      lamp: this.night * (1 - inside),
+      wrapped: Math.max(0.62 * (1 - out), 0.8 * inside),
+    };
+    const { air } = this;
+    const heard = (Object.keys(next) as (keyof Air)[]).some(
+      (k) => Math.abs(next[k] - (air?.[k] ?? 9)) > 0.02,
+    );
+    if (heard) this.events.air((this.air = next));
+  }
+  private air: Air | null = null;
+  /** Was the last picture drawn in one go? Two layers are never together in one buffer. */
+  private whole = false;
   /** Months on the cloth and on the wall. */
   private age(from: Place, to: Place, k: number, t: number, why: number): void {
     const u = this.stage.world.uniforms;
@@ -733,10 +868,10 @@ export class Home implements Scenery {
     if (t < 1) {
       this.director.sun(this.shots.m0, this.shots.m0, 0);
       // close to the cloth the light comes over your shoulder and turns to the street with the camera
-      u.uSun.value.lerp(this.aim.set(0.82, 0.34, 0.4), hero).normalize();
+      u.uSun.value.lerp(this.aim.set(0.82, 0.34, 0.46), hero).normalize();
     }
     // close to the cloth the lens is opened up: raw indigo gives back almost nothing
-    const open = mix(1.28, 2.0, hero) * (t > why ? 1.16 : 1);
+    const open = mix(1.42, 2.0, hero) * (t > why ? 1.16 : 1);
     u.uSunColor.value.set(mix(1.24, 1.34, leaf) * open, 1.2 * open, mix(1.16, 1.04, leaf) * open);
     this.night = smooth(span(months, 13, 15.4)) * (1 - smooth(span(months, 20.2, 22.6)));
   }

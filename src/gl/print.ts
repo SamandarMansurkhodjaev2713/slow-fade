@@ -23,7 +23,7 @@ export class Words {
     this.canvas.width = this.canvas.height = size;
     this.texture = texture(this.canvas);
   }
-  weave(source: Element, metresPerPixel: number, width: number, height: number): void {
+  weave(sources: readonly Element[], metresPerPixel: number, width: number, height: number): void {
     const g = this.canvas.getContext('2d');
     if (!g) return;
     const { size } = this;
@@ -32,9 +32,6 @@ export class Words {
     g.fillStyle = '#000';
     g.fillRect(0, 0, size, size);
     g.fillStyle = '#fff';
-    const style = getComputedStyle(source);
-    const px = parseFloat(style.fontSize);
-    g.font = `${style.fontWeight} ${px}px ${FACE}`;
     g.setTransform(
       scale,
       0,
@@ -43,6 +40,12 @@ export class Words {
       size / 2 - (width / 2) * scale,
       size / 2 - (height / 2) * scale,
     );
+    for (const source of sources) this.copy(g, source);
+    this.texture.needsUpdate = true;
+  }
+  private copy(g: CanvasRenderingContext2D, source: Element): void {
+    const style = getComputedStyle(source);
+    g.font = `${style.fontWeight} ${style.fontSize} ${FACE}`;
     const range = document.createRange();
     const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
     const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText('S');
@@ -56,7 +59,6 @@ export class Words {
         g.fillText(text[i] ?? '', r.left, r.top + (r.height + up - down) / 2 + scrollY);
       }
     }
-    this.texture.needsUpdate = true;
   }
 }
 
@@ -84,6 +86,9 @@ export function hide(): CanvasTexture {
   return texture(canvas);
 }
 
+/** Pixels of the plate on either side of an edge in which the slope is kept. */
+const WIDE = 12;
+
 /** Numbers stencilled on the wall. Each is painted once and kept. Below nought the wall is bare. */
 export class Signs {
   private readonly plates = new Map<number, CanvasTexture>();
@@ -96,17 +101,42 @@ export class Signs {
     if (g) {
       g.fillStyle = '#000';
       g.fillRect(0, 0, width, height);
-      g.fillStyle = '#fff';
-      g.textAlign = 'center';
-      g.font = `800 626px ${FACE}`;
-      if (months >= 0) g.fillText(String(months), width / 2, height * 0.93);
-      // stencil bridges: without them the middle of a nought would fall out of the plate
-      g.fillStyle = '#000';
-      g.fillRect(0, height * 0.47, width, 18);
+      if (months >= 0) this.slope(g, String(months), width, height);
     }
     const t = texture(canvas);
     this.plates.set(months, t);
     return t;
+  }
+  /**
+   * Not the figure itself but how far every point is from its edge: grey is the edge, white is deep
+   * inside. A picture of a figure turns to steps when it is looked at closely, a slope never does.
+   */
+  private slope(g: CanvasRenderingContext2D, text: string, width: number, height: number): void {
+    const inner = document.createElement('canvas');
+    [inner.width, inner.height] = [width, height];
+    const own = inner.getContext('2d');
+    if (!own) return;
+    for (const c of [g, own]) {
+      c.textAlign = 'center';
+      c.lineJoin = 'round';
+      c.font = `800 626px ${FACE}`;
+    }
+    const [x, y] = [width / 2, height * 0.93];
+    const grey = (v: number): string => `rgb(${v * 255} ${v * 255} ${v * 255})`;
+    for (let w = WIDE; w > 0; w--) {
+      g.strokeStyle = grey(0.5 - (0.5 * w) / (WIDE + 1));
+      g.lineWidth = w * 2;
+      g.strokeText(text, x, y);
+    }
+    own.fillStyle = '#fff';
+    own.fillText(text, x, y);
+    own.globalCompositeOperation = 'source-atop';
+    for (let w = WIDE; w > 0; w--) {
+      own.strokeStyle = grey(0.5 + (0.5 * w) / (WIDE + 1));
+      own.lineWidth = w * 2;
+      own.strokeText(text, x, y);
+    }
+    g.drawImage(inner, 0, 0);
   }
   /** Lets go of all but these. */
   keep(...months: number[]): void {

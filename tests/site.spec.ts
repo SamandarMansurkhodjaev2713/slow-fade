@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { noCard } from './card';
 
 const PAGES = ['', 'straight.html', 'mill.html', 'care.html', 'order.html', '404.html'];
 
@@ -14,10 +15,21 @@ function errors(page: Page): string[] {
   page.on('pageerror', (e) => list.push(e.message));
   return list;
 }
-const ready = (page: Page) =>
-  page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, {
-    timeout: 20_000,
-  });
+/** Waits for the picture, and says whether it is drawn: without a graphics card the page is a printed one. */
+const ready = async (page: Page): Promise<boolean> => {
+  const state = await page.waitForFunction(
+    () => /\b(ready|flat)\b/.exec(document.documentElement.className)?.[0],
+    null,
+    { timeout: 20_000 },
+  );
+  return (await state.jsonValue()) === 'ready';
+};
+const PRINTED = 'no graphics card here, so the page is a printed one';
+
+/** The machines that run these tests for us have no graphics card. One engine says so itself, the other does not. */
+test.beforeEach(async ({ page, browserName }) => {
+  if (process.env['CI'] && browserName === 'webkit') await page.addInitScript(noCard);
+});
 
 test('a pair is chosen, ordered and paid for', async ({ page }) => {
   const seen = errors(page);
@@ -45,6 +57,24 @@ test('a pair is chosen, ordered and paid for', async ({ page }) => {
   await expect(page.locator('[data-pay-error]')).not.toBeEmpty({ timeout: 4000 });
   await page.locator('[data-pay]').click();
   await expect(page.locator('.done')).toBeFocused({ timeout: 4000 });
+
+  // from now on the site knows whose pair it is, in both languages, and does not sell it again
+  await page.reload();
+  await expect(page.locator('.done')).toBeVisible();
+  await expect(page.locator('[data-mine-line]')).toContainText('34');
+  await page.goto('straight.html');
+  await expect(page.locator('.have')).toBeVisible();
+  await expect(page.locator('[data-add]')).toBeHidden();
+  await page.locator('label.size', { hasText: '36' }).first().click();
+  await expect(page.locator('[data-add]')).toBeVisible();
+  for (const [address, text] of [
+    ['', 'Yours'],
+    ['ru/', 'Ваши'],
+  ] as const) {
+    await page.goto(address);
+    await expect(page.locator('.hero .lead')).toContainText(text);
+    await expect(page.locator('.cut.own .patch')).toHaveAttribute('href', './order.html');
+  }
   expect(seen).toEqual([]);
 });
 
@@ -72,6 +102,61 @@ test('the menu is a dialog that gives the focus back', async ({ page }) => {
   await expect(button).toBeFocused();
 });
 
+test('the bare lining closes the menu, and so does a finger that pulls the seam together', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('care.html');
+  const [button, dialog] = [page.locator('[data-menu]'), page.locator('dialog.seam')];
+  await button.click();
+  await page.waitForTimeout(900);
+  const { width, height } = page.viewportSize() ?? { width: 390, height: 664 };
+  await page.mouse.click(width * 0.92, height * 0.5);
+  await expect(dialog).toBeHidden();
+  if (!isMobile) return;
+  await button.click();
+  await page.waitForTimeout(900);
+  await dialog.evaluate((el, w) => {
+    const send = (type: string, x: number): boolean =>
+      el.dispatchEvent(
+        new PointerEvent(type, { pointerType: 'touch', clientX: x, clientY: 300, bubbles: true }),
+      );
+    send('pointerdown', 40);
+    for (let x = 60; x < w * 0.8; x += 20) send('pointermove', x);
+    send('pointerup', w * 0.8);
+  }, width);
+  await expect(dialog).toBeHidden();
+});
+
+test('the sound is off until it is asked for, and the wish is kept', async ({ page }) => {
+  const seen = errors(page);
+  await page.goto('care.html');
+  const button = page.locator('.top [data-sound]');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  const box = await button.boundingBox();
+  expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(43.9);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await button.click();
+  await page.reload();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(seen).toEqual([]);
+});
+
+test('a second press while the labels turn is not lost', async ({ page }) => {
+  await page.goto('care.html');
+  const link = page.locator('.top [data-lang]');
+  await link.hover();
+  await link.click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await link.click({ force: true });
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('h1')).toHaveText(/[A-Za-z]/);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBeLessThan(40);
+});
+
 test('the language turns over without a reload and keeps the form', async ({ page }) => {
   const seen = errors(page);
   await page.goto('straight.html');
@@ -91,9 +176,39 @@ test('the language turns over without a reload and keeps the form', async ({ pag
   expect(seen).toEqual([]);
 });
 
+test('a wrong address deep inside opens the page with the hole, in its own language', async ({
+  page,
+}) => {
+  const seen = errors(page);
+  const html = await (await page.request.get('404.html')).text();
+  await page.route('**/nope/**', (r) =>
+    r.fulfill({ status: 404, contentType: 'text/html', body: html }),
+  );
+  await page.goto('ru/nope/deep');
+  await expect(page).toHaveURL(/\/ru\/404\.html$/);
+  await expect(page.locator('h1')).toHaveText('Дыра');
+  await page.goto('nope/deep');
+  await expect(page).toHaveURL(/\d\/404\.html$/);
+  await expect(page.locator('h1')).toHaveText('A hole');
+  expect(seen.filter((t) => !/404/.test(t))).toEqual([]);
+});
+
+test('the page behind the open menu stays where it is', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'turns a wheel');
+  await page.goto('care.html');
+  await page.evaluate(() => scrollTo(0, 120));
+  await page.locator('[data-menu]').click();
+  await page.waitForTimeout(800);
+  const from = await page.evaluate(() => scrollY);
+  await page.mouse.move(500, 400);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => scrollY)).toBe(from);
+});
+
 test('the hole is darned from the keyboard', async ({ page }) => {
   await page.goto('404.html');
-  await ready(page);
+  test.skip(!(await ready(page)), PRINTED);
   const lay = page.locator('[data-lay]');
   for (let i = 0; i < 15; i++) await lay.click();
   await expect(lay).toBeHidden();
@@ -103,7 +218,7 @@ test('the hole is darned from the keyboard', async ({ page }) => {
 test('a mark on the cloth is still there next time', async ({ page, isMobile }) => {
   test.skip(isMobile, 'moves a mouse');
   await page.goto('./');
-  await ready(page);
+  test.skip(!(await ready(page)), PRINTED);
   await page.waitForFunction(() => document.documentElement.classList.contains('woven'));
   await page.mouse.move(300, 420);
   await page.mouse.move(700, 440, { steps: 20 });
@@ -127,23 +242,81 @@ for (const lang of ['', 'ru/'])
     });
 
 test('without WebGL the page is a printed one', async ({ page }) => {
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      type: string,
-      ...rest: unknown[]
-    ) {
-      return type.startsWith('webgl')
-        ? null
-        : (get as (...a: unknown[]) => unknown).call(this, type, ...rest);
-    } as typeof get;
-  });
+  await page.addInitScript(noCard);
   await page.goto('./');
   await expect(page.locator('h1')).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/live/);
   await page.locator('.s1').scrollIntoViewIfNeeded();
   await expect(page.locator('.s1 h2')).toBeVisible();
+});
+
+test('files that never come leave printed pictures, and the place is kept', async ({ page }) => {
+  test.slow();
+  await page.route('**/models/**', () => new Promise(() => undefined));
+  await page.goto('./');
+  await page.evaluate(() => scrollTo({ top: innerHeight * 4, behavior: 'instant' }));
+  await expect(page.locator('html')).toHaveClass(/flat/, { timeout: 25_000 });
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  await page.locator('.s1').scrollIntoViewIfNeeded();
+  await expect(page.locator('.s1 h2')).toBeInViewport();
+});
+
+test('every switch at the foot of the page answers in words', async ({ page }) => {
+  await page.goto('care.html');
+  const said = page.locator('[data-said]');
+  await page.locator('[data-fresh]').click();
+  await expect(said).toHaveText(/raw already/);
+  await expect(page.locator('.ask')).toBeHidden();
+  await page.locator('[data-stop]').click();
+  await expect(said).toHaveText(/fixed/);
+  await expect(page.locator('[data-stop]')).toHaveText('Let it fade');
+  await page.locator('[data-stop]').click();
+  await expect(said).toHaveText(/fades again/);
+});
+
+test('two quick presses are one pair, and the form waits for whoever leaves', async ({ page }) => {
+  await page.goto('straight.html');
+  await page.locator('[data-add]').dblclick();
+  await page.locator('[data-after] a').click();
+  await expect(page.locator('.count output')).toHaveText('1');
+  await page.fill('#name', 'Ada Miller');
+  await page.goto('wide.html');
+  await page.goto('order.html');
+  await expect(page.locator('#name')).toHaveValue('Ada Miller');
+});
+
+test('a link to the page that is open goes to its top and loads nothing', async ({ page }) => {
+  await page.goto('straight.html');
+  await page.waitForFunction(() => document.documentElement.classList.contains('able'));
+  await page.evaluate(() => {
+    document.documentElement.dataset['same'] = 'yes';
+    scrollTo({ top: 300, behavior: 'instant' });
+  });
+  await page.locator('.tabs a[aria-current]').dispatchEvent('click');
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator('html')).toHaveAttribute('data-same', 'yes');
+});
+
+test('a button pressed before the scripts have come is not lost', async ({ page }) => {
+  let go: () => void = () => undefined;
+  const wait = new Promise<void>((done) => (go = done));
+  await page.route('**/assets/main-*.js', async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.goto('care.html', { waitUntil: 'commit' });
+  await page.locator('[data-menu]').click();
+  go();
+  await expect(page.locator('dialog.seam')).toBeVisible();
+});
+
+test('own measures unfold into fields that can be reached', async ({ page }) => {
+  await page.goto('straight.html');
+  await expect(page.locator('#own-waist')).toBeHidden();
+  await page.locator('.own summary').click();
+  await page.locator('#own-waist').click();
+  await page.keyboard.type('43');
+  await expect(page.locator('[data-advice]')).toContainText('Take ');
 });
 
 test('closed storage changes nothing', async ({ page }) => {
@@ -166,9 +339,7 @@ test('closed storage changes nothing', async ({ page }) => {
 
 test('three cuts are one pair, and a leg turns one into another', async ({ page }) => {
   await page.goto('./');
-  await page.waitForFunction(() => document.documentElement.classList.contains('live'), null, {
-    timeout: 20_000,
-  });
+  test.skip(!(await ready(page)), PRINTED);
   await page.evaluate(() => {
     const r = document.querySelector('#cuts')?.getBoundingClientRect();
     if (r) scrollTo({ top: r.top + scrollY + (r.height - innerHeight) / 2, behavior: 'instant' });
@@ -183,10 +354,29 @@ test('three cuts are one pair, and a leg turns one into another', async ({ page 
   await expect(page.locator('.inside .go')).toHaveAttribute('href', './wide.html');
 });
 
+test('the cuts are one press away in the menu, and one link away from another page', async ({
+  page,
+}) => {
+  await page.goto('');
+  await ready(page);
+  await page.locator('[data-menu]').click();
+  await page.locator('.lining nav a').first().click();
+  await expect(page.locator('dialog.seam')).toBeHidden();
+  await expect(page.locator('#straight')).toBeInViewport();
+  await expect(page.locator('#straight')).toBeFocused();
+  await expect(page).toHaveURL(/#straight$/);
+  await page.goto('care.html');
+  await page.locator('[data-menu]').click();
+  await page.locator('.lining nav a').first().click();
+  await ready(page);
+  await expect(page.locator('#cuts .words')).toHaveCSS('opacity', '1');
+  await expect(page.locator('#straight h2')).toBeInViewport();
+});
+
 test('words stand wherever the page is thrown', async ({ page }) => {
   const seen = errors(page);
   await page.goto('');
-  await ready(page);
+  test.skip(!(await ready(page)), PRINTED);
   for (const place of ['label', 'm0', 'why', 'm6', 'cuts', 'm18', 'm24', 'm12']) {
     await page.evaluate((name) => {
       const stop = document.querySelector(`[data-at=${name}]`);
@@ -207,7 +397,7 @@ test('going down and going up, the same words stand at the same height of the pa
 }) => {
   test.slow();
   await page.goto('');
-  await ready(page);
+  test.skip(!(await ready(page)), PRINTED);
   const read = (shares: readonly number[]): Promise<string[]> =>
     page.evaluate(async (list) => {
       const seen: string[] = [];

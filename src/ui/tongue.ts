@@ -1,4 +1,4 @@
-import { tellLanguage } from '../content';
+import { tellLabel, tellLanguage } from '../content';
 import { write } from '../state/store';
 
 type Lang = 'en' | 'ru';
@@ -18,11 +18,16 @@ const SPOKEN = [
   'data-done',
   'placeholder',
 ];
-const HALF = 260;
+const HALF = 200;
 
 interface Piece {
   readonly node: Text | Element;
   readonly name?: string;
+}
+/** The same page in the other language, already taken apart into lines. */
+interface Twin {
+  readonly page: Document;
+  readonly lines: readonly Piece[];
 }
 const langOf = (path: string): Lang => (/\/ru\/[^/]*$/.test(path) ? 'ru' : 'en');
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,7 +57,7 @@ function pieces(root: Document): Piece[] {
 export class Tongue {
   /** Collected before any script touches the page: later the texts may hold numbers and names. */
   private readonly mine = pieces(document);
-  private readonly twins = new Map<Lang, Promise<Document>>();
+  private readonly twins = new Map<Lang, Promise<Twin>>();
   private turning = false;
   /** The label starts to turn over. */
   onTurn: () => void = () => undefined;
@@ -81,12 +86,13 @@ export class Tongue {
       if (link) void this.fetch(link.hreflang as Lang, link.href).catch(() => undefined);
     });
   }
-  private fetch(lang: Lang, href: string): Promise<Document> {
+  private fetch(lang: Lang, href: string): Promise<Twin> {
     let job = this.twins.get(lang);
     if (!job) {
       job = fetch(href).then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
-        return new DOMParser().parseFromString(await r.text(), 'text/html');
+        const page = new DOMParser().parseFromString(await r.text(), 'text/html');
+        return { page, lines: pieces(page) };
       });
       this.twins.set(lang, job);
       job.catch(() => this.twins.delete(lang));
@@ -94,12 +100,33 @@ export class Tongue {
     return job;
   }
 
+  private next: { lang: Lang; href: string; push: boolean } | null = null;
+  private pace = 1;
+  private readonly flying = new Set<Animation>();
+  private hurry(): void {
+    this.pace = 3;
+    for (const a of this.flying) a.updatePlaybackRate(this.pace);
+  }
+  private async fly(el: Element, frames: Keyframe[], how: KeyframeAnimationOptions): Promise<void> {
+    const a = el.animate(frames, how);
+    if (this.pace !== 1) a.updatePlaybackRate(this.pace);
+    this.flying.add(a);
+    await a.finished;
+    this.flying.delete(a);
+  }
+
   private async turn(lang: Lang, href: string, push: boolean): Promise<void> {
-    if (this.turning) return;
+    // pressed again while the labels are in the air: they land faster, and turn back
+    if (this.turning) {
+      this.next = { lang, href, push };
+      this.hurry();
+      return;
+    }
     this.turning = true;
+    // the needle goes in under the pressed word at once, whatever the network is doing
+    document.documentElement.classList.add('turning');
     try {
-      const twin = await this.fetch(lang, href);
-      const theirs = pieces(twin);
+      const { page: twin, lines: theirs } = await this.fetch(lang, href);
       if (theirs.length !== this.mine.length) throw new Error('the two pages do not match');
       this.onTurn();
       await this.flip(theirs, () => {
@@ -130,6 +157,15 @@ export class Tongue {
       location.href = href;
     } finally {
       this.turning = false;
+      document.documentElement.classList.remove('turning');
+      this.pace = 1;
+    }
+    const { next } = this;
+    this.next = null;
+    if (next) {
+      if (next.lang !== document.documentElement.lang)
+        await this.turn(next.lang, next.href, next.push);
+      return;
     }
     // somebody may have pressed Back while the labels were still in the air
     const now = langOf(location.pathname);
@@ -173,29 +209,33 @@ export class Tongue {
     seen.sort((a, b) => a.top - b.top);
     middle();
     rest.forEach((fn) => fn());
+    tellLabel();
     if (!seen.length) return tellLanguage();
     await Promise.all(
       seen.map(async ({ el, swaps }, i) => {
-        const delay = Math.min(240, (i / seen.length) * 240);
+        const delay = (i / seen.length) * 180;
         const hinge = { transformOrigin: '50% 0' };
-        await el.animate(
+        await this.fly(
+          el,
           [
             { ...hinge, transform: 'perspective(600px) rotateX(0)' },
             { ...hinge, transform: 'perspective(600px) rotateX(-90deg)' },
           ],
-          { duration: HALF, delay, easing: 'cubic-bezier(.55,0,.9,.5)', fill: 'forwards' },
-        ).finished;
+          { duration: HALF, delay, easing: 'cubic-bezier(.35,.22,.85,.62)', fill: 'forwards' },
+        );
         swaps.forEach((fn) => fn());
+        tellLabel();
         if (i === seen.length - 1 || i === 0) tellLanguage();
         el.getAnimations().forEach((a) => a.cancel());
-        await el.animate(
+        await this.fly(
+          el,
           [
             { ...hinge, transform: 'perspective(600px) rotateX(90deg)' },
             { ...hinge, transform: 'perspective(600px) rotateX(-9deg)', offset: 0.7 },
             { ...hinge, transform: 'perspective(600px) rotateX(0)' },
           ],
           { duration: HALF * 1.5, easing: 'cubic-bezier(.2,.7,.1,1)' },
-        ).finished;
+        );
       }),
     );
     tellLanguage();

@@ -6,10 +6,12 @@ import { onLanguage, words } from './content';
 import type { Mill } from './gl/cloth';
 import type { Fitting } from './gl/fitting';
 import type { Home } from './gl/home';
+import { patience } from './motion/patience';
 import { isCut } from './state/cuts';
 import { marks } from './state/marks';
 import { bindSize } from './state/size';
 import { Hem } from './ui/hem';
+import { startMine } from './ui/mine';
 import { startLost } from './ui/lost';
 import { startMill } from './ui/mill';
 import { startOrder } from './ui/order';
@@ -30,44 +32,69 @@ const models = new URL(import.meta.env.DEV ? '/models/' : '../models/', import.m
  */
 const drawable = (canvas: HTMLCanvasElement | null): boolean => {
   try {
-    return (
-      'DecompressionStream' in window &&
-      (!canvas ||
-        canvas.getContext('webgl2', {
-          alpha: true,
-          antialias: false,
-          depth: true,
-          stencil: false,
-          powerPreference: 'high-performance',
-        }) !== null)
-    );
+    if (!('DecompressionStream' in window)) return false;
+    if (!canvas) return true;
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      antialias: false,
+      depth: true,
+      stencil: false,
+      powerPreference: 'high-performance',
+      failIfMajorPerformanceCaveat: true,
+    });
+    if (!gl) return false;
+    // where the processor plays the graphics card, a printed page is better than three pictures a second
+    const told = gl.getExtension('WEBGL_debug_renderer_info');
+    const card = String(gl.getParameter(told ? told.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    if (!/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) return true;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return false;
   } catch {
     return false;
   }
 };
 
 const tongue = new Tongue();
+startMine();
+/** The page is made in short pieces: between them the browser may paint, and hear a finger. */
+const pause = (): Promise<void> => new Promise((done) => setTimeout(done));
+await pause();
 const seam = new Seam();
 const sound = new Sound();
 tongue.onTurn = () => sound.play('turn');
 seam.onStitch = (popped) => sound.play(popped ? 'pop' : 'sew');
 document.addEventListener('pointerdown', (e) => {
-  if (e.target instanceof Element && e.target.closest('.patch')) sound.play('rivet');
+  const patch = e.target instanceof Element ? e.target.closest('.patch') : null;
+  if (patch && patch.getAttribute('aria-disabled') !== 'true') sound.play('rivet');
 });
+// a room with looms in it, a fitting room, a page about water: quieter than the street
+if (page !== 'home')
+  sound.breathe({ wind: 0.5, leaves: 0, lamp: page === 'mill' ? 0.8 : 0, wrapped: 0.55 });
 /** Whatever walks on this page. */
 let walker: { setWalking(on: boolean): void } | null = null;
 startSettings(
   (walking) => walker?.setWalking(walking),
+  sound.on,
   (on) => sound.set(on),
 );
+// a link to the very page that is open: up to its top, and nothing is loaded again
+document.addEventListener('click', (e) => {
+  const link = e.target instanceof Element ? e.target.closest('a') : null;
+  if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const here = location.pathname.replace(/index\.html$/, '');
+  if (link.host !== location.host || link.pathname !== here || link.hash || link.search) return;
+  e.preventDefault();
+  scrollTo({ top: 0, behavior: 'instant' });
+});
 void document.fonts.load('800 40px Franklin').finally(() => html.classList.add('fonts'));
 
 // on a phone the header steps aside while the page goes down
-let from = scrollY;
+let from = -1;
 addEventListener(
   'scroll',
   () => {
-    const by = scrollY - from;
+    const by = from < 0 ? 0 : scrollY - from;
+    if (from < 0) from = scrollY;
     if (Math.abs(by) < 14) return;
     from = scrollY;
     html.classList.toggle('tucked', by > 0 && scrollY > 120);
@@ -75,21 +102,48 @@ addEventListener(
   { passive: true },
 );
 
+await pause();
 const main = document.querySelector<HTMLElement>('main');
 const canvas = document.querySelector<HTMLCanvasElement>('#world');
 const breath = (): Promise<void> =>
   new Promise((done) => {
     requestAnimationFrame(() => setTimeout(done));
   });
+/** The page without a picture is shorter: a link into the middle of it has to be followed again. */
+const printed = (): void => {
+  if (html.classList.contains('flat')) return;
+  // whoever has read up to some place goes on reading there
+  const read = html.classList.contains('live') && scrollY > innerHeight * 0.5;
+  const here = read ? document.querySelector('.stop:has(.words:not(.off))') : null;
+  html.classList.remove('live');
+  html.classList.add('flat');
+  (here ?? document.getElementById(location.hash.slice(1)))?.scrollIntoView();
+};
 /** The words are on screen before the heavy part is even asked for, and before the graphics card is. */
 const later = async (fn: () => Promise<void>): Promise<void> => {
   await breath();
-  if (!drawable(canvas)) return void html.classList.add('flat');
+  if (!drawable(canvas)) return printed();
   await breath();
-  await fn();
+  // a slow line: the pictures are printed ones, and nobody waits any longer
+  void patience().then(() => html.classList.contains('live') || printed());
+  // a graphics card may be taken away for a moment. If it does not come back, the page does without it
+  let gone = false;
+  canvas?.addEventListener('webglcontextlost', () => {
+    gone = true;
+    void patience(3000).then(() => gone && printed());
+  });
+  canvas?.addEventListener('webglcontextrestored', () => (gone = false));
+  // a picture that cannot be drawn leaves the printed page, never an empty one
+  await fn().catch((e: unknown) => {
+    printed();
+    reportError(e);
+  });
 };
+/** On a train a file may get lost on its way: it is asked for once more. */
+const twice = <T>(get: () => Promise<T>): Promise<T> =>
+  get().catch(() => new Promise((done) => setTimeout(done, 900)).then(get));
 
-if (main && page === 'order') startOrder(main);
+if (main && page === 'order') startOrder(main, (well) => sound.play(well ? 'sold' : 'wrong'));
 
 if (main && isCut(page)) {
   let fitting: Fitting | null = null;
@@ -101,7 +155,7 @@ if (main && isCut(page)) {
   startTurn(main, (by) => fitting?.spin(by) ?? 0);
   if (canvas)
     void later(async () => {
-      const { Fitting } = await import('./gl/fitting');
+      const { Fitting } = await twice(() => import('./gl/fitting'));
       walker = fitting = new Fitting(canvas, models, page);
       fitting.setMonths(months);
     });
@@ -116,14 +170,17 @@ if (main && page === 'mill') {
   });
   if (canvas)
     void later(async () => {
-      const { Mill } = await import('./gl/cloth');
+      const { Mill } = await twice(() => import('./gl/cloth'));
       mill = new Mill(canvas);
       mill.dip(dips);
     });
 }
 
-if (main && canvas && page === 'lost')
-  startLost(main, canvas, drawable(canvas), () => sound.play('pop'));
+if (main && canvas && page === 'lost') {
+  const able = drawable(canvas);
+  if (!able) printed();
+  startLost(main, canvas, able, () => sound.play('pop'));
+}
 
 if (main && page === 'home') {
   let home: Home | null = null;
@@ -149,7 +206,7 @@ if (main && page === 'home') {
   marks.watch(sewn);
   if (canvas)
     void later(async () => {
-      const { startHome } = await import('./gl/home');
+      const { startHome } = await twice(() => import('./gl/home'));
       walker = home = await startHome(canvas, models, {
         marked: () => {
           state = 'marked';
@@ -157,6 +214,11 @@ if (main && page === 'home') {
         },
         sound: (what, force) => sound.play(what, force),
         hem: (at) => hem.show(at),
+        air: (air) => sound.breathe(air),
+        lost: printed,
       });
     });
 }
+
+html.classList.add('able');
+(window as { early?: HTMLElement }).early?.click();

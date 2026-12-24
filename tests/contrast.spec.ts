@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { noCard } from './card';
 
 /**
  * Text over the picture is checked against the pixels that are really behind it: the words are made
@@ -92,11 +93,16 @@ for (const lang of ['', 'ru/'])
       'one engine is enough for pixels',
     );
     test.setTimeout(120_000);
+    if (process.env['CI'] && browserName === 'webkit') await page.addInitScript(noCard);
     await page.addInitScript(() => sessionStorage.setItem('slow-fade:woven', '1'));
     await page.goto(`${lang}?lang=${lang ? 'ru' : 'en'}`);
-    await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, {
-      timeout: 20_000,
-    });
+    await page.waitForFunction(
+      () => /\b(ready|flat)\b/.test(document.documentElement.className),
+      null,
+      {
+        timeout: 20_000,
+      },
+    );
     const bad: string[] = [];
     for (const place of ['cloth', 'm0', 'm6', 'm12', 'm18', 'm24', 'why', 'cuts', 'label']) {
       await page.evaluate((at) => {
@@ -112,9 +118,13 @@ for (const lang of ['', 'ru/'])
     }
     for (const path of ['straight.html', 'mill.html', '404.html']) {
       await page.goto(`${lang}${path}`);
-      await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, {
-        timeout: 20_000,
-      });
+      await page.waitForFunction(
+        () => /\b(ready|flat)\b/.test(document.documentElement.className),
+        null,
+        {
+          timeout: 20_000,
+        },
+      );
       await page.waitForTimeout(700);
       bad.push(...(await worst(page)).map((line) => `${path} / ${line}`));
     }

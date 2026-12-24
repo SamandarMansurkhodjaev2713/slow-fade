@@ -17,6 +17,7 @@ import {
   type RawShaderMaterial,
   RGBAFormat,
   Texture,
+  type TypedArray,
   Vector3,
   Vector4,
 } from 'three';
@@ -361,32 +362,39 @@ export class Garment {
       mesh.visible = false;
     }
     // what the hem was sewn from goes to the end of every list, so that it can be left out
-    const order = (count: number, away: readonly (readonly [number, number])[]): number[] => {
-      const gone = (i: number): boolean => away.some(([a, b]) => i >= a && i < b);
-      const all = Array.from({ length: count }, (_, i) => i);
-      return [...all.filter((i) => !gone(i)), ...all.filter(gone)];
+    type Ranges = readonly (readonly [number, number])[];
+    const last = (list: TypedArray, away: Ranges, size = 1): TypedArray => {
+      const out = list.slice();
+      let [to, from] = [0, 0];
+      const put = (a: number, b: number): void => {
+        out.set(list.subarray(a * size, b * size), to);
+        to += (b - a) * size;
+      };
+      for (const [a, b] of away) {
+        put(from, a);
+        from = b;
+      }
+      put(from, list.length / size);
+      for (const [a, b] of away) put(a, b);
+      return out;
     };
     const index = own.parts.getIndex();
-    const pieces = order(own.index.length, t.hide.pidx);
-    const seams = order(own.stitches.instanceCount, t.hide.stitch);
-    const size = (list: readonly (readonly [number, number])[]): number =>
-      list.reduce((n, [a, b]) => n + b - a, 0);
+    // the file counts its seams back from the end of the list: before them come the threads of the top
+    const above = own.stitches.instanceCount - Math.max(0, ...t.hide.stitch.map(([, to]) => to));
+    const seams = t.hide.stitch.map(([a, b]) => [a + above, b + above] as const);
+    const size = (list: Ranges): number => list.reduce((n, [a, b]) => n + b - a, 0);
     await idle();
     if (index) {
-      index.array.set(pieces.map((i) => own.index[i] ?? 0));
+      index.array.set(last(own.index, t.hide.pidx));
       index.needsUpdate = true;
     }
     // two names may stand for one list
     for (const a of new Set(Object.values(own.stitches.attributes))) {
       if (!(a instanceof InstancedBufferAttribute)) continue;
-      const old = a.array.slice();
-      seams.forEach((from, to) => {
-        for (let e = 0; e < a.itemSize; e++)
-          a.array[to * a.itemSize + e] = old[from * a.itemSize + e] ?? 0;
-      });
+      a.array.set(last(a.array, seams, a.itemSize));
       a.needsUpdate = true;
     }
-    const full = [pieces.length, seams.length] as const;
+    const full = [own.index.length, own.stitches.instanceCount] as const;
     this.turning = {
       lift: t.lift,
       meshes,

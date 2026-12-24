@@ -25,8 +25,7 @@ export const en = {
     mill: 'The mill',
     care: 'Care',
     order: 'Your order',
-    soundOn: 'Sound is on',
-    soundOff: 'Sound is off',
+    sound: 'Sound',
     walkOn: 'Hold still',
     walkOff: 'Let it move',
   },
@@ -39,6 +38,7 @@ export const en = {
   },
   walk: {
     title: 'Two years on foot',
+    near: 'This is the thigh, very close. Keep going and we pull out one thread.',
     unit: (n: number): string => (n === 1 ? 'month' : 'months'),
     alt: 'One pair of jeans by a white wall: whole on the first day, then the knees, the pocket and the turned-up hem. At twenty-four months the pair sits down on a stone next to one just as new. As you scroll, two years of wear appear on the denim.',
     stops: [
@@ -111,9 +111,15 @@ export const en = {
     fresh: 'Start with raw cloth',
     stop: 'Stop fading',
     resume: 'Let it fade',
-    ask: 'Your marks will be gone.',
+    ask: 'Your marks and your pair will be gone.',
     keep: 'Keep them',
     raw: 'Start raw',
+    clean: 'This cloth is raw already: you have not rubbed it yet.',
+    cleaned: 'Raw cloth again. Not a mark on it.',
+    fixed: 'The colour is fixed. Rub all you like, nothing will fade.',
+    fading: 'It fades again wherever you rub.',
+    stands: 'Everything stands still now, shadows and steps.',
+    walks: 'The shadows and the steps are moving again.',
   },
   pair: {
     back: 'All cuts',
@@ -231,6 +237,15 @@ export const en = {
     again: 'Back to the cloth',
     price: (p: number): string => `€${p}`,
     noscript: 'The order needs JavaScript.',
+  },
+  mine: {
+    yours: 'Your pair',
+    have: 'Already yours',
+    lead: (name: string, w: number, l: number): string =>
+      `${name}, ${w}\u00a0×\u00a0${l}. Yours, and being sewn.`,
+    pair: (w: number, l: number): string => `You already have this pair: ${w}\u00a0×\u00a0${l}.`,
+    other: 'Start another pair',
+    sewn: (oz: number): string => `sewn for you, ${oz} oz`,
   },
   lost: {
     title: 'A hole',

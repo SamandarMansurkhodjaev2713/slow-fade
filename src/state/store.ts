@@ -23,6 +23,17 @@ export function readJson(key: string): unknown {
     return null;
   }
 }
+/** What is being typed is kept until the tab is closed, and nowhere else. */
+export function draft(key: string, value?: string | null): string | null {
+  try {
+    if (value === undefined) return sessionStorage.getItem(PREFIX + key);
+    if (value === null) sessionStorage.removeItem(PREFIX + key);
+    else sessionStorage.setItem(PREFIX + key, value);
+  } catch {
+    // then it lives as long as the page
+  }
+  return null;
+}
 /** True once per tab: the loom does not weave the same cloth twice. */
 export function firstTime(key: string): boolean {
   try {

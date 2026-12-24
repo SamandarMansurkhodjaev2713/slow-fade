@@ -8,6 +8,14 @@ const listeners = new Set<() => void>();
 export const onLanguage = (fn: () => void): void => {
   listeners.add(fn);
 };
+const own = new Set<() => void>();
+/** Told after every single label: texts that are not in the page as it was written are put back before it has turned. */
+export const onLabel = (fn: () => void): void => {
+  own.add(fn);
+};
+export const tellLabel = (): void => {
+  for (const fn of own) fn();
+};
 export const tellLanguage = (): void => {
   for (const fn of listeners) fn();
 };

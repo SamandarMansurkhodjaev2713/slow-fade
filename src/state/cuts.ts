@@ -1,7 +1,7 @@
 /** Finished measurements in centimetres for waist 32, round the body unless noted. Other sizes are graded from these. */
 export const CUTS = {
   straight: { price: 240, waist: 84, hip: 104, rise: 29, thigh: 62, knee: 48, hem: 44 },
-  taper: { price: 260, waist: 84, hip: 106, rise: 31, thigh: 64, knee: 44, hem: 37 },
+  taper: { price: 260, waist: 84, hip: 106, rise: 31, thigh: 64, knee: 40, hem: 31 },
   wide: { price: 280, waist: 83, hip: 110, rise: 33, thigh: 70, knee: 58, hem: 56 },
 } as const;
 export type Cut = keyof typeof CUTS;

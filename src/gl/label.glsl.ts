@@ -43,7 +43,7 @@ void main() {
   float thread_ = smoothstep(.00042, .00028, body);
   color *= 1. - .4 * smoothstep(.0012, .0004, body) * (1. - thread_);
   color = mix(color, vec3(.52, .26, .055) * (.7 + .6 * grain(p * 900.).g), thread_);
-  float bent = exp(-pow((p.y - uSize.y * .46) / .0007, 2.));
+  float bent = exp(-square((p.y - uSize.y * .46) / .0007));
   color *= 1. - .10 * bent;
   // ends are cut hot, so the edge is a hard bright line
   color = mix(color, vec3(.70), .4 * smoothstep(.0005, .0002, min(e.x, p.y)));
@@ -52,7 +52,7 @@ void main() {
   N = normalize(N + (side * (dent.r - .5) + up * (dent.g - .5)) * .22);
   vec3 c = cotton(vPos, N, V, color, .15, 1.);
   // satin floats catch the sky at a low angle
-  c += uSky * .10 * pow(1. - max(dot(N, V), 0.), 2.) * rib;
+  c += uSky * .10 * square(clamp(1. - dot(N, V), 0., 1.)) * rib;
   outColor = vec4(develop(c * uDim), 1.);
 }
 `;

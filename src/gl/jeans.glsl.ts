@@ -47,7 +47,8 @@ vec3 cotton(vec3 pos, vec3 N, vec3 V, vec3 color, float fuzz, float open) {
   if (direct > 0.) direct *= shaded(pos, N) * leaves(pos);
   float up = .5 + .5 * N.y;
   vec3 around = uSky * (.35 + .65 * up) + uBounce * (.55 * max(0., -N.x) + .35 * (1. - up));
-  float touch = rests(pos);
+  // and the last hand's breadth above the slabs stands in its own shade
+  float touch = rests(pos) * mix(.50, 1., smoothstep(-.005, .075, pos.y));
   around *= open * open * touch;
   direct *= mix(1., touch, .5);
   // sun on the slabs in front comes back up from below: the side away from the sky is never black
@@ -61,7 +62,7 @@ vec3 cotton(vec3 pos, vec3 N, vec3 V, vec3 color, float fuzz, float open) {
   float rim = pow(1. - clamp(dot(N, V), 0., 1.), 3.5) * fuzz;
   vec3 hair = (color * .6 + vec3(.035, .045, .07)) * rim;
   // starch: stiff new cloth has a dull sheen along the top of every fold
-  float sheen = pow(max(dot(N, normalize(uSun + V)), 0.), 9.) * fuzz * .030;
-  return color * (uSunColor * direct + around) + hair * (uSunColor * direct * 1.2 + around * .9) + vec3(.75, .88, 1.) * sheen * uSunColor * direct;
+  float sheen = pow(max(dot(N, normalize(uSun + V)), 0.), 14.) * fuzz * .034;
+  return color * (uSunColor * direct + around) + hair * (uSunColor * direct * 1.2 + around * .9) + vec3(.42, .64, 1.) * sheen * uSunColor * direct;
 }
 `;

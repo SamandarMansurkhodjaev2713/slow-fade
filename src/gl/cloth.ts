@@ -22,6 +22,7 @@ abstract class Table implements Scenery {
   protected async open(): Promise<void> {
     const { world } = this.stage;
     await Promise.all([world.compile(this.bench.scene, this.bench.camera), world.ready]);
+    if (document.documentElement.classList.contains('flat')) return;
     world.warm(this.bench.scene, this.bench.camera);
     this.stage.play(this);
     document.documentElement.classList.add('live', 'ready');

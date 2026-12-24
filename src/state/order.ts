@@ -10,8 +10,10 @@ export interface Line {
 }
 export const DELIVERY = 12;
 export const FREE_FROM = 250;
+/** Of one kind in one order. */
+export const MOST = 9;
 
-const isLine = (v: unknown): v is Line => {
+export const isLine = (v: unknown): v is Line => {
   if (typeof v !== 'object' || v === null) return false;
   const l = v as Record<string, unknown>;
   const among = (list: readonly number[], n: unknown): boolean =>
@@ -43,19 +45,24 @@ const same = (a: Line, b: Line): boolean =>
 function save(next: readonly Line[]): void {
   lines = next;
   write('order', next.length ? JSON.stringify(next) : null);
+  // an order that is paid or emptied must not come back with the address
+  const url = new URL(location.href);
+  if (next.length || !url.searchParams.has('pair')) return;
+  url.searchParams.delete('pair');
+  history.replaceState(history.state, '', url);
 }
 export function add(line: Line): void {
   const old = lines.find((l) => same(l, line));
   save(
     old
-      ? lines.map((l) => (l === old ? { ...l, count: l.count + line.count } : l))
+      ? lines.map((l) => (l === old ? { ...l, count: Math.min(MOST, l.count + line.count) } : l))
       : [...lines, line],
   );
 }
 export function change(index: number, by: number): void {
   save(
     lines
-      .map((l, i) => (i === index ? { ...l, count: Math.min(9, l.count + by) } : l))
+      .map((l, i) => (i === index ? { ...l, count: Math.min(MOST, l.count + by) } : l))
       .filter((l) => l.count > 0),
   );
 }

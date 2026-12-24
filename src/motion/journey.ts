@@ -7,13 +7,16 @@ export class Journey {
   private stays: number[] = [];
   private high = innerHeight;
   private said = 0;
-  private thrown = false;
+  /** The page opens in the middle of a place, not on its way there: the words of the others are not seen. */
+  private thrown = true;
   private readonly places: HTMLElement[];
+  private readonly glass = document.querySelector('[data-glass]');
   readonly names: readonly string[];
 
   constructor() {
     this.places = [...document.querySelectorAll<HTMLElement>('[data-at]')];
     this.names = this.places.map((p) => p.dataset['at'] ?? '');
+    document.documentElement.classList.add('thrown');
     this.measure();
     // a ticket may be reached with Tab while the camera is elsewhere: the page goes to its place
     document.addEventListener('focusin', (e) => {
@@ -81,6 +84,9 @@ export class Journey {
     if (thrown !== this.thrown) document.documentElement.classList.toggle('thrown', thrown);
     this.thrown = thrown;
     this.said = at;
+    // between the last number and the thread the lens is so near that only a line can say what this is
+    const deep = this.index('why') - at;
+    this.glass?.classList.toggle('on', deep > 0.2 && deep < 0.8);
     this.texts.forEach((t, i) => {
       if (!t) return;
       // a line is either there or not: half-seen words are only noise
@@ -119,6 +125,13 @@ export class Journey {
   }
   index(name: string): number {
     return this.names.indexOf(name);
+  }
+  /** Goes to a place, or to a share of it, 0 to 1, as `through` counts them. */
+  go(name: string, share = 0.5, beside = 0.2): void {
+    const i = this.index(name);
+    if (i < 0) return;
+    const stay = (this.stays[i] ?? 0) + this.high * beside;
+    scrollTo({ top: (this.tops[i] ?? 0) + (share - 0.5) * 2 * stay, behavior: 'instant' });
   }
   /** How much of a place has gone by, 0 to 1. `beside`: screens on either side that belong to it. */
   through(name: string, y: number, beside = 0.2): number {

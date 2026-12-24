@@ -40,7 +40,7 @@ vec4 leaf(vec2 p, float turn) {
   p *= mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
   float t = p.x / .034;
   float half_ = .0125 * pow(max(0., 1. - t * t), .8) * (1. + .35 * t) * (1. + .10 * sin(p.x * 900.));
-  float d = abs(p.y + .003 * t * t) - half_;
+  float d = max(abs(p.y + .003 * t * t) - half_, (abs(t) - 1.) * .034);
   float rib = smoothstep(.0009, .0002, abs(p.y + .003 * t * t)) + .5 * smoothstep(.0008, .0, abs(fract(p.x * 190. - abs(p.y) * 120.) - .5) * .004);
   float stem = step(abs(p.y + .003 * t * t), .0007) * step(t, -.9) * step(-1.5, t);
   return vec4(max(smoothstep(.0012, -.0004, d) * step(abs(t), 1.), stem), rib, p.y / .0125, d);
@@ -60,7 +60,13 @@ void main() {
   float along = vPos.z - uStroll;
   float far = length(cameraPosition - vPos);
   vec3 color, N;
-  float open = 1., glow = 0., sunk = 1., still = uPart < 1.5 ? calm(texture(uNoise, vec2(along * .55, vPos.y * 1.5) + vPos.x * .4, 0.)) : 0.;
+  float open = 1., glow = 0., sunk = 1., still = 0.;
+  if (uPart < .5) {
+    // a hair of the brush is as wide as a match, and its line is as long as an arm
+    float bristle = fibre(vec2(vPos.y * 260. + sin(along * 5.) * .8, along * 3.1)) * .62 + fibre(vec2(vPos.y * 71. + 9., along * 1.7)) * .55 + .5;
+    vec4 stroke = vec4(fibre(vec2(vPos.y * 8.5, 3.3)) + .5, texture(uNoise, vec2(along * .09, .37), 0.).g, 0., 0.);
+    still = calm(stroke, smoothstep(.18, .82, bristle));
+  }
   if (uPart < .5) {
     // wall: brushed lime over old plaster, dirt splashed up from the pavement
     vec2 q = vec2(along, vPos.y);
@@ -96,13 +102,17 @@ void main() {
     // months, stencilled every few metres. A new number comes through as the old one wears off
     // on a walk the next number is four steps further along the same wall
     float tile = uCell > -5. ? GAP : 6.4, at = along / tile + .5, cell = fract(at);
-    vec2 s = vec2((.5 - cell) * tile / 2.5 + .5, (vPos.y - .28) / .96);
+    vec2 s = vec2((.5 - cell) * tile / 2.5 + .5, (vPos.y - .28) / .96), thin = vec2(fwidth(along), fwidth(vPos.y)) / vec2(2.5, .96);
     if (all(greaterThan(s, vec2(0))) && all(lessThan(s, vec2(1)))) {
-      vec2 both = vec2(textureLod(uSigns, s, uBlur).r, textureLod(uSigns2, s, uBlur).r);
+      // how far it is to the edge of the figure, in the plate itself: the edge is as fine as the screen at any size
+      vec2 both = vec2(textureLod(uSigns, s, uBlur * .5).r, textureLod(uSigns2, s, uBlur * .5).r);
       // a stencil leaves a hard edge: paint has crept under it here and there, and a little dust has settled round it
       vec2 dust = vec2(textureLod(uSigns, s, 5.).r, textureLod(uSigns2, s, 5.).r);
-      float hard = .05 + .10 * uBlur;
-      both = max(smoothstep(.5 - hard, .5 + hard, both + (sand.r - .5) * .22 + (fine.g - .5) * .16), dust * .10 * smoothstep(.45, .75, sand.b));
+      float hard = clamp(thin.x * 38., .012, .45) + .16 * uBlur;
+      both = max(smoothstep(.5 - hard, .5 + hard, both + (sand.r - .5) * .15 + (fine.g - .5) * .12), dust * .10 * smoothstep(.45, .75, sand.b));
+      // without a bridge the middle of a nought would fall out of the plate
+      float bridge = thin.y + .001 + .01 * uBlur;
+      both *= smoothstep(.0175 - bridge, .0175 + bridge, abs(s.y - .5125) + (sand.a - .5) * .004);
       if (uCell > -5.) both = floor(at) == uCell ? both.gg : floor(at) == uCell + 1. ? both.rr : vec2(0);
       float turn = uSignMix * 1.4 - .2;
       float grown = smoothstep(turn - .18, turn + .18, fine.b * .4 + brush.r * .6);
@@ -155,8 +165,27 @@ void main() {
         }
       }
     }
+    // the foot of the wall: a hand and a half of rough cement, a finger thicker than the wall, never quite level
+    float foot = .135 + (big.r - .5) * .05 + (fine.g - .5) * .012, below = vPos.y - foot;
+    float skirt = smoothstep(.0025 + uBlur * .004, -.0025 - uBlur * .004, below);
+    if (uCell > -5.) {
+      float way = along / GAP;
+      if (floor(way) == 0.) skirt *= 1. - inside(vec2(((.5 - fract(way)) * GAP), .5), vec4(-.53, 0., .53, 1.), .004);
+    }
+    vec3 cement = vec3(.33, .335, .34) * (.72 + .34 * fine.r + .30 * (sand.g - .5)) * (.86 + .28 * big.b);
+    // whoever limed the wall for the words did not stop at the cement
+    cement = mix(cement, vec3(.66, .685, .71) * (.92 + .14 * fine.g), still * .86);
+    cement = mix(cement, vec3(.62, .64, .66), .55 * smoothstep(.42, .62, brush.g * .6 + fine.b * .4) * (.5 + .5 * lime));
+    color = mix(color * (1. - .30 * smoothstep(.030, .0, below) * step(0., below)), cement, skirt * mix(1., .78, lime));
+    // its upper edge is round and lies in the light; pieces have been kicked off it
+    N.y += skirt * smoothstep(-.016, -.002, below) * 1.3;
+    N.zy += (sand.xy - .5) * .5 * skirt * close;
+    color *= 1. - skirt * .5 * smoothstep(.70, .76, big.a * .45 + fine.a * .6);
+    // damp, and green where the slabs meet it
+    color *= 1. - skirt * .45 * smoothstep(.05, .0, vPos.y + (fine.r - .5) * .05);
+    color = mix(color, vec3(.085, .11, .05) * (.6 + .8 * sand.b), skirt * .7 * smoothstep(.055, .0, vPos.y + (fine.b - .5) * .10) * smoothstep(.42, .60, big.g));
     float splash = smoothstep(.42, 0., vPos.y + (big.a - .5) * .3 + (fine.r - .5) * .12);
-    color *= 1. - splash * .38 * (1. - still);
+    color *= 1. - splash * .38 * (1. - still) * (1. - skirt);
     open *= .62 + .38 * smoothstep(0., .5, vPos.y);
     // every wall ends somewhere: a joint each six metres gives the eye a pace
     float joint = abs(fract(along / 6.4) - .5) * 6.4 + (fine.g - .5) * .003;
@@ -170,21 +199,45 @@ void main() {
       vec2 g = q / vec2(.62, .9);
       g.y += .5 * mod(floor(g.x), 2.);
       vec2 id = floor(g), f = (fract(g) - .5) * vec2(.62, .9);
-      float tone = texture(uNoise, id * .173).r;
+      vec4 lot = texture(uNoise, id * .173), corner = texture(uNoise, id * .291 + sign(f) * .17);
+      float tone = lot.r, near_ = exp(-far * .35) * exp(-uBlur * .5);
+      vec4 sand = texture(uNoise, q * 29., uBlur);
       vec2 d = vec2(.31, .45) - abs(f);
-      float soft = max(max(fwidth(q.x), fwidth(q.y)) * .8, .004);
-      float gap = min(d.x, d.y) + (fine.r - .5) * .004 * min(1., .004 / soft);
-      // corners are knocked off some slabs, and far away the joints melt into the grey
-      float chip = length(max(vec2(.030) - d, 0.)) * step(.55, texture(uNoise, id * .291 + sign(f) * .17).b);
-      gap -= max(0., chip - .012) * 1.4 * min(1., .008 / soft);
-      // thinner than a pixel, a joint is a grey line and not a row of black dots
-      float joint = (1. - smoothstep(.003, .003 + soft, gap)) * min(1., .011 / (.003 + soft)) * smoothstep(.34, .06, fwidth(q.y) * 1.1);
-      color = vec3(.330, .345, .370) * (.72 + .5 * tone) * (.80 + .4 * big.g) * (.86 + .28 * grit.r);
-      N.xz += (vec2(tone, texture(uNoise, id * .173 + .4).g) - .5) * .05 + (fine.xy - .5) * .16 * exp(-far * .2) + (grit.xy - .5) * .22 * exp(-far * .5);
-      N.x += (d.x < d.y ? sign(f.x) : 0.) * smoothstep(.012, .0, gap) * .4;
-      color *= 1. - joint * .74;
-      // green in the joints next to the wall, grey rounds of old chewing gum, a polished track in the middle
-      color = mix(color, vec3(.10, .125, .06) * (.6 + .8 * grit.g), joint * smoothstep(.55, .0, vPos.x - WALL + fine.b * .3) * .8);
+      // every corner is a little round, and some have been knocked off
+      float round_ = .010 + .045 * smoothstep(.56, .78, corner.b) * (.7 + .6 * fine.g);
+      float gap = all(lessThan(d, vec2(round_))) ? round_ - length(round_ - d) : min(d.x, d.y);
+      bool across = d.x < d.y;
+      float foot = (across ? fwidth(q.x) : fwidth(q.y)) * 1.2;
+      gap += ((grit.b - .5) * .0045 + (sand.b - .5) * .003) * min(1., .006 / foot);
+      // half of the joint belongs to this slab. Thinner than a pixel, it is a grey line and not a row of dots
+      float half_ = .0032 + .0030 * corner.r;
+      float joint = min(clamp((half_ - gap) / foot + .5, 0., 1.), 2. * half_ / foot);
+      color = vec3(.330, .345, .370) * (.66 + .62 * tone) * (.70 + .6 * big.g) * (.84 + .32 * grit.r);
+      // warm and cold stone from the same quarry, and rows that were laid again later
+      color *= mix(vec3(1.05, 1., .93), vec3(.95, 1., 1.06), lot.g);
+      // split stone: small pits with a dark floor, and grains that catch the light
+      color *= 1. + (sand.r - .5) * .55 * near_ - .38 * smoothstep(.62, .72, grit.a * .55 + sand.g * .45) * near_;
+      N.xz += (lot.rg - .5) * .11 + (fine.xy - .5) * .20 * exp(-far * .2) + (grit.xy - .5) * .30 * exp(-far * .4) + (sand.xy - .5) * .34 * near_;
+      // feet have rounded the edges, and no two slabs lie at the same height: one lip in the light, one in the shade
+      vec2 out_ = across ? vec2(sign(f.x), 0.) : vec2(0., sign(f.y));
+      float lip = smoothstep(.012 + .010 * grit.a, .002, gap) * (1. - joint) * min(1., .012 / foot), step_ = fract(dot(id, vec2(.37, .61)) + dot(out_, vec2(.23, .41)));
+      N.xz += out_ * lip * (.45 + .35 * step_);
+      color *= 1. - lip * .22 * smoothstep(.45, .9, step_) + lip * .10;
+      // sand has been swept into the joints; it is damp lower down, and moss has found the quiet ones
+      vec3 fill = mix(vec3(.175, .160, .135), vec3(.105, .098, .088), grit.g) * (.75 + .6 * sand.r);
+      float quiet = smoothstep(.50, .66, big.b * .6 + fine.a * .4) + smoothstep(.75, .05, vPos.x - WALL + fine.b * .3);
+      fill = mix(fill, vec3(.085, .120, .042) * (.6 + .9 * sand.g), clamp(quiet, 0., 1.) * .85);
+      color = mix(color, fill * (.55 + .45 * step_), joint);
+      N.xz *= 1. - joint * .5;
+      // some of the moss creeps out over the stone
+      color = mix(color, vec3(.12, .15, .065) * (.6 + .8 * sand.g), smoothstep(.030, .0, gap) * smoothstep(.62, .74, fine.a * .5 + grit.g * .3 + big.b * .25) * .75 * clamp(quiet, 0., 1.));
+      // dust, sand and old leaves gather where the slabs meet the wall, and nothing there is a straight line
+      float heap = vPos.x - WALL - .012 - .055 * fine.r * (.4 + big.a) - .012 * sand.r;
+      float litter = smoothstep(.010 + uBlur * .01, -.010, heap);
+      color = mix(color, mix(vec3(.150, .135, .110), vec3(.085, .105, .045), smoothstep(.45, .62, big.g)) * (.55 + .9 * sand.r), litter * .92);
+      N.xz += (sand.xy - .5) * .8 * litter * near_;
+      color *= 1. - .30 * smoothstep(.05, .0, abs(heap)) * (1. - litter);
+      // grey rounds of old chewing gum, a polished track in the middle
       vec2 gum = fract(q * 1.7) - .5, who = floor(q * 1.7);
       vec4 luck = texture(uNoise, who * .137);
       float spot = length(gum + (luck.xy - .5) * .7 + (fine.xy - .5) * .02);

@@ -9,6 +9,7 @@ import {
   soldOut,
   type Weight,
 } from '../state/cuts';
+import { mine } from '../state/mine';
 import { add, address } from '../state/order';
 import { bindSize, getSize, setSize } from '../state/size';
 import { isMail, say } from './field';
@@ -22,6 +23,8 @@ export function startPair(root: HTMLElement, cut: Cut, worn: (months: number) =>
   if (!form || !button || !after || !gone) return;
   let weight: Weight = 14;
   let advice: ReturnType<typeof advise> = null;
+  const own = mine()?.cut === cut ? mine() : null;
+  const have = find('.have');
   const text = (el: Element | null, value: string): void => {
     if (el && el.textContent !== value) el.textContent = value;
   };
@@ -32,7 +35,11 @@ export function startPair(root: HTMLElement, cut: Cut, worn: (months: number) =>
     const none = soldOut(weight, waist);
     gone.hidden = !none;
     if (none) text(find('[data-gone]'), t.gone(waist));
-    button.hidden = none;
+    // nobody is asked to buy the very pair they have
+    const same = own?.weight === weight && own.waist === waist && own.leg === leg;
+    button.hidden = none || same;
+    if (have) have.hidden = !same;
+    if (same) text(find('[data-have]'), words().mine.pair(waist, leg));
     text(button.querySelector('span'), t.add(priceOf(cut, weight)));
     const soaked = measure(cut, waist, leg);
     const sewn = raw(soaked);
@@ -54,6 +61,7 @@ export function startPair(root: HTMLElement, cut: Cut, worn: (months: number) =>
     show();
   });
   for (const i of root.querySelectorAll<HTMLInputElement>('input[name=oz]')) {
+    if (own) i.checked = Number(i.value) === own.weight;
     if (i.checked) weight = Number(i.value) as Weight;
     i.addEventListener('change', () => {
       weight = Number(i.value) as Weight;
@@ -66,9 +74,12 @@ export function startPair(root: HTMLElement, cut: Cut, worn: (months: number) =>
     show();
   });
 
+  let last = -1e4;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (button.hidden) return;
+    // a double press is one pair, not two
+    if (button.hidden || e.timeStamp - last < 700) return;
+    last = e.timeStamp;
     const line = { cut, weight, ...getSize(), count: 1 };
     add(line);
     button.classList.add('hit');

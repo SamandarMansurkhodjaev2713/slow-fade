@@ -44,6 +44,9 @@ function swap({ t, page }: Context): string {
   return `<a class="lang" data-lang href="${ru ? '../' : 'ru/'}${file}?lang=${t.other.lang}" lang="${t.other.lang}" hreflang="${t.other.lang}" aria-label="${t.other.short}: ${t.other.name}">${t.other.short}</a>`;
 }
 
+/** The switch of the sound is a thread: slack stitches lie flat, a tight one trembles. */
+const THREAD = `<svg class="horn" viewBox="0 0 12 20" aria-hidden="true"><path d="M1 7h3l6-5v16l-6-5H1z"/></svg><svg class="thread" viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10h3l3-7 4 14 4-11 4 8 4-10 3 6h5"/></svg>`;
+
 function header(c: Context): string {
   const { t, page } = c;
   const items: readonly [string, string, Page | null][] = [
@@ -55,7 +58,7 @@ function header(c: Context): string {
   return `<header class="top">
 <a class="skip" href="${link('straight')}">${t.nav.skip}</a>
 <a class="brand" href="${link('home')}" aria-label="${t.nav.home}">Slow Fade</a>
-<div class="tools">${swap(c)}<a class="line start" href="${link('straight')}">${t.nav.start}</a>
+<div class="tools"><button type="button" class="hear" data-sound aria-pressed="false" aria-label="${t.nav.sound}"><span>${t.nav.sound}</span>${THREAD}</button>${swap(c)}${isCut(page) ? `<a class="line start" href="${link('order')}">${t.nav.order}</a>` : `<a class="line start" href="${link('straight')}">${t.nav.start}</a>`}
 <button type="button" class="line ripper" aria-haspopup="dialog" data-menu>${t.nav.menu}</button></div>
 </header>
 <dialog class="seam" aria-label="${t.nav.label}">
@@ -67,13 +70,12 @@ function header(c: Context): string {
     )
     .join('')}</ul></nav>
 <div class="small" data-tag>${swap(c)}
-<button type="button" class="line" data-sound data-on="${t.nav.soundOn}" data-off="${t.nav.soundOff}" aria-pressed="false">${t.nav.soundOff}</button>
 <button type="button" class="line" data-close>${t.nav.close}</button></div></div>
 </dialog>`;
 }
 
 const footer = ({ t, page }: Context): string => `<footer class="foot">
-<p>${t.foot.about}</p><p>${t.foot.demo}</p>
+<p>${t.foot.about}</p><p class="small-print">${t.foot.demo}</p><p class="said" role="status" data-said></p>
 <div class="wear"><button type="button" class="line" data-fresh>${t.foot.fresh}</button>
 <button type="button" class="line" data-stop data-on="${t.foot.resume}" data-off="${t.foot.stop}" aria-pressed="false">${t.foot.stop}</button>
 ${page === 'home' || isCut(page) ? `<button type="button" class="line" data-pace data-on="${t.nav.walkOff}" data-off="${t.nav.walkOn}" aria-pressed="false">${t.nav.walkOn}</button>` : ''}
@@ -97,6 +99,7 @@ function home(c: Context): string {
   return `<main id="main">
 <section class="hero" id="cloth" data-at="cloth">
 <h1><span>Slow</span> <span>Fade</span></h1>
+<p class="woven-size" data-woven aria-hidden="true" hidden>32 × 32</p>
 <div class="under"><p class="lead tape">${t.hero.lead}</p>
 <p class="hint tape" role="status" data-hint data-touch="${t.hero.rubTouch}" data-marked="${t.hero.marked}" data-back="${t.hero.back}">${t.hero.rub}</p></div>
 <div class="rub" data-rub aria-hidden="true"></div>
@@ -112,6 +115,7 @@ ${t.walk.stops
 <p class="month"><b>${s.months}</b> ${t.walk.unit(s.months)}</p><h2>${s.title}</h2><p>${s.text}</p></div>${still(`m${s.months}`, '')}</article>`,
   )
   .join('')}
+<p class="glass tape" data-glass>${t.walk.near}</p>
 </section>
 <section class="stop why" id="why" data-at="why"><div class="words tape"><h2>${t.why.title}</h2><p>${t.why.text}</p><p><a class="line" href="${link('mill')}">${t.why.link}</a></p></div>${still('thread', t.why.alt)}</section>
 <section class="stop cuts" id="cuts" data-at="cuts" data-stay aria-label="${t.cuts.title}">
@@ -120,7 +124,7 @@ ${t.walk.stops
 ${BY_HEM.map(
   (
     k,
-  ) => `<article class="cut${k === 'straight' ? ' on' : ''}" id="${k}" data-cut="${k}"><h2>${t.cuts.names[k]}</h2><p>${t.cuts.texts[k]}</p>
+  ) => `<article class="cut${k === 'straight' ? ' on' : ''}" id="${k}" data-cut="${k}" tabindex="-1"><h2>${t.cuts.names[k]}</h2><p>${t.cuts.texts[k]}</p>
 <p class="price">${t.cuts.from(CUTS[k].price)}</p>${patch(link(k), t.cuts.look[k])}${still(k, t.cuts.alts[k])}</article>`,
 ).join('')}
 </div><label class="hem"><span>${t.cuts.pull}</span><output data-hem>${t.cuts.hem(CUTS.straight.hem)}</output><input type="range" min="0" max="2" step="0.01" value="1" data-hems></label></div>
@@ -154,10 +158,11 @@ function pair(c: Context, cut: Cut): string {
 <fieldset><legend>${p.cloth}</legend><div class="weights">${WEIGHTS.map((w) => `<label class="weight"><input type="radio" name="oz" value="${w}"${w === 14 ? ' checked' : ''}><span><b>${p.weights[w].name}</b> ${p.weights[w].text}</span></label>`).join('')}</div></fieldset>
 <fieldset><legend>${p.waist}</legend><div class="sizes">${options('w', WAISTS, 32)}</div></fieldset>
 <fieldset><legend>${p.leg}</legend><div class="sizes">${options('l', LEGS, 32)}</div></fieldset>
-<p class="soak">${p.soak}</p>
 <div class="gone" hidden><p role="status" data-gone></p><div class="field"><label for="tell">${p.email}</label><input id="tell" type="email" autocomplete="email" aria-describedby="tell-e"><p class="error" id="tell-e" role="alert"></p></div>${press(p.tell, 'type="button" data-tell')}</div>
+<div class="have" hidden><p data-have></p>${patch(link('order'), t.nav.order)}</div>
 ${press(p.add(CUTS[cut].price), 'type="submit" data-add')}
 <p class="after" role="status" data-after></p>
+<p class="soak">${p.soak}</p>
 <noscript><p>${p.noscript}</p></noscript>
 </form>
 <details class="own"><summary>${p.compare}</summary><p>${p.compareText}</p><div class="fields">${(['waist', 'thigh', 'leg'] as const).map((k) => `<div class="field"><label for="own-${k}">${p.own[k]}</label><input id="own-${k}" inputmode="decimal" data-own="${k}" aria-describedby="advice"></div>`).join('')}</div><p id="advice" role="status" data-advice></p></details>
@@ -201,7 +206,7 @@ const order = ({ t }: Context): string => {
 <p class="error" role="alert" data-pay-error></p><p class="demo">${o.demo}</p>
 ${press(o.pay(0), 'type="submit" data-pay')}
 <details><summary>${o.controls}</summary><label class="check"><input type="checkbox" data-decline><span>${o.decline}</span></label></details></form></div>
-<div class="done" hidden tabindex="-1"><h2>${o.doneTitle}</h2><p>${o.done}</p>${patch(link('home'), o.again)}</div></main>`;
+<div class="done" hidden tabindex="-1"><h2>${o.doneTitle}</h2><p class="lead" data-mine-line hidden>32 × 32</p><p>${o.done}</p>${patch(link('home'), o.again)}<p><a class="line" href="${link('straight')}">${t.mine.other}</a></p></div></main>`;
 };
 
 const lost = ({ t }: Context): string =>
@@ -227,21 +232,37 @@ function body(c: Context): string {
 const ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23101a33' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23eef0f2' d='M0 0h11v32H0z'/%3E%3Cpath fill='%23c8201c' d='M5 0h3v32H5z'/%3E%3Cpath stroke='%23c8862a' stroke-width='2.6' stroke-dasharray='5 3' d='M17 0v32'/%3E%3C/svg%3E";
 
+/** A roll that was given up, because a page came late or a finger was quicker, is no news to anybody. */
+const ROLL = `for(const n of['pageswap','pagereveal'])addEventListener(n,({viewTransition:v})=>{if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})})`;
+
+/** A button pressed before the scripts are here is pressed once more when they are. */
+const EAGER = `addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!document.documentElement.classList.contains('able')){e.preventDefault();window.early=b}},true)`;
+
 /** Chooses the language before anything is drawn. The address always wins over the stored choice. */
 const ROUTE = `(()=>{const d=document.documentElement;d.classList.add('js');try{const q=new URLSearchParams(location.search).get('lang'),k='slow-fade:lang';if(q){localStorage.setItem(k,q);return}const w=localStorage.getItem(k)||(navigator.language||'').slice(0,2);if(d.lang==='en'&&w==='ru'&&!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.replace(new URL('ru/'+(location.pathname.split('/').pop()||''),location.href).href+location.hash)}}catch{}})()`;
+
+/**
+ * Whatever address is wrong, the host answers with the page at the root, and from a deeper address none
+ * of its files are found. So it moves to its own address first, in the language of the wrong one.
+ */
+const ASTRAY = `(()=>{const l=location,p=l.pathname;if(p.endsWith('/404.html'))return;const h=l.hostname.endsWith('.github.io')?p.split('/',2).join('/')+'/':'/',r=p.slice(h.length),ru=r==='ru'||r.startsWith('ru/');if(ru||r.includes('/')){document.documentElement.style.background='#0d152b';try{sessionStorage.setItem('slow-fade:lang','1')}catch{}l.replace(h+(ru?'ru/':'')+'404.html')}})()`;
 
 export function render(template: string, t: Content, page: Page): string {
   const root = t.lang === 'ru' ? '../' : './';
   const c: Context = { t, page, root };
   const file = page === 'home' ? '' : FILES[page];
   const twin = t.lang === 'ru' ? `../${file}` : `ru/${file}`;
-  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${t.titles[page]}</title><meta name="description" content="${t.description}"><meta name="theme-color" content="${['home', 'lost', 'mill'].includes(page) ? '#0d152b' : '#e6e9ed'}">
+  const dark = DRAWN.includes(page);
+  // the first thing the browser paints, before any style has come, is already the colour of the page
+  // and the roll from page to page has to be asked for by then, or the browser gives it up
+  const first = `${dark ? '<meta name="color-scheme" content="dark">' : ''}<style>${dark ? 'html{background:#0d152b}' : ''}@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>`;
+  const head = `<meta charset="utf-8">${first}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${t.titles[page]}</title><meta name="description" content="${t.description}"><meta name="theme-color" content="${dark ? '#0d152b' : '#e6e9ed'}">
 <meta property="og:title" content="${t.titles[page]}"><meta property="og:description" content="${t.description}"><meta property="og:image" content="/cover.jpg">
 <link rel="icon" href="${ICON}"><link rel="alternate" vite-ignore hreflang="${t.other.lang}" href="${twin || './'}">
 <link rel="preload" href="/fonts/${t.lang === 'ru' ? 'franklin-c' : 'franklin'}.woff2" as="font" type="font/woff2" crossorigin>
-<script>${ROUTE}</script>`;
-  const html = `<a id="top"></a>${header(c)}${DRAWN.includes(page) ? WORLD : ''}${body(c)}${page === 'lost' ? '' : footer(c)}`;
+<script>${page === 'lost' && t.lang === 'en' ? ASTRAY + ';' : ''}${ROUTE};${ROLL};${EAGER}</script>`;
+  const html = `<a id="top"></a>${header(c)}${DRAWN.includes(page) ? WORLD : ''}${body(c)}${page === 'lost' ? '' : footer(c)}<i class="bolt" aria-hidden="true"></i>`;
   return template
     .replace('<html>', `<html lang="${t.lang}" data-page="${page}">`)
     .replace('<!--head-->', head)

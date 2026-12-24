@@ -1,9 +1,11 @@
 import { onLanguage, words } from '../content';
 import { priceOf } from '../state/cuts';
-import { change, clear, order, sums } from '../state/order';
+import { keep, mine } from '../state/mine';
+import { change, clear, MOST, order, sums } from '../state/order';
+import { draft } from '../state/store';
 import { isMail, say } from './field';
 
-export function startOrder(root: HTMLElement): void {
+export function startOrder(root: HTMLElement, ring: (well: boolean) => void): void {
   const find = <T extends HTMLElement>(q: string): T | null => root.querySelector<T>(q);
   const [empty, full, done, list, sum, form, pay, problem] = [
     find('.empty'),
@@ -16,7 +18,8 @@ export function startOrder(root: HTMLElement): void {
     find('[data-pay-error]'),
   ];
   if (!empty || !full || !done || !list || !sum || !form || !pay || !problem) return;
-  let paid = false;
+  // paid for once, the page goes on saying so, until another pair is put on the list
+  let paid = mine() !== null && !order().length;
   let busy = false;
   let declined = false;
 
@@ -35,6 +38,12 @@ export function startOrder(root: HTMLElement): void {
     empty.hidden = lines.length > 0 || paid;
     full.hidden = !lines.length || paid;
     done.hidden = !paid;
+    const own = mine();
+    const line = done.querySelector<HTMLElement>('[data-mine-line]');
+    if (line && own) {
+      line.hidden = false;
+      line.textContent = `${t.cuts.names[own.cut]}, ${o.line(own.waist, own.leg, own.weight)}`;
+    }
     list.replaceChildren(
       ...lines.map((l, i) => {
         const li = document.createElement('li');
@@ -51,6 +60,7 @@ export function startOrder(root: HTMLElement): void {
           button.type = 'button';
           button.textContent = sign;
           button.setAttribute('aria-label', `${label}: ${t.cuts.names[l.cut]}`);
+          button.setAttribute('aria-disabled', String(by > 0 && l.count >= MOST));
           button.addEventListener('click', () => {
             const at = by > 0 ? 1 : 0;
             change(i, by);
@@ -80,9 +90,17 @@ export function startOrder(root: HTMLElement): void {
     const label = pay.querySelector('span');
     if (label) label.textContent = busy ? o.paying : o.pay(s.total);
     pay.setAttribute('aria-disabled', String(busy));
+    pay.setAttribute('aria-busy', String(busy));
     problem.textContent = declined ? o.errors.pay : '';
   };
 
+  const stuck = (): void => {
+    ring(false);
+    pay.classList.remove('no');
+    void pay.offsetWidth;
+    pay.classList.add('no');
+  };
+  pay.addEventListener('animationend', () => pay.classList.remove('no'));
   const inputs = [...form.querySelectorAll<HTMLInputElement>('input[required]')];
   const check = (i: HTMLInputElement): boolean => {
     const v = i.value.trim();
@@ -91,13 +109,23 @@ export function startOrder(root: HTMLElement): void {
     say(i, ok ? '' : words().order.errors[key]);
     return ok;
   };
-  for (const i of inputs)
-    i.addEventListener('input', () => i.hasAttribute('aria-invalid') && check(i));
+  // whoever goes back for another pair finds the form as it was left
+  const typed = (i: HTMLInputElement): string => `form-${i.name}`;
+  for (const i of inputs) {
+    i.value ||= draft(typed(i)) ?? '';
+    i.addEventListener('input', () => {
+      draft(typed(i), i.value);
+      if (i.hasAttribute('aria-invalid')) check(i);
+    });
+  }
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (busy) return;
     const wrong = inputs.filter((i) => !check(i));
-    if (wrong.length) return void wrong[0]?.focus();
+    if (wrong.length) {
+      stuck();
+      return void wrong[0]?.focus();
+    }
     busy = true;
     declined = false;
     show();
@@ -107,11 +135,15 @@ export function startOrder(root: HTMLElement): void {
       if (refuse?.checked) {
         refuse.checked = false;
         declined = true;
+        stuck();
         show();
         return;
       }
       paid = true;
+      ring(true);
+      keep(order().at(-1) ?? null);
       clear();
+      for (const i of inputs) draft(typed(i), null);
       show();
       done.focus();
     }, 1100);
