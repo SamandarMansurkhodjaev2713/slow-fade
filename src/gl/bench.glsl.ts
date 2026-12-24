@@ -26,20 +26,23 @@ vec3 spun(vec2 p, float w, out vec2 tilt) {
   float along = warp ? p.y : p.x, id = warp ? c.x * .371 + floor((c.x - c.y) / 4.) * .213 : c.y * .291 + .5;
   vec4 own = grain(vec2(id, warp ? p.y * .0043 : c.x * .117));
   // it dives under its neighbour at both ends
-  float s4 = s * s * s * s, wide = (warp ? .93 : .98) + .16 * (own.b - .5);
+  float s4 = s * s * s * s, wide = (warp ? .95 : .88) + .20 * (own.b - .5);
   wide *= sqrt(max(0., 1. - (warp ? s4 * s4 * .60 : s4 * .62)));
   float x = clamp(u / wide, -1., 1.), theta = asin(x);
-  float round_ = sqrt(1. - x * x) * step(abs(u), wide);
+  float round_ = sqrt(1. - x * x) * smoothstep(wide, wide * .94, abs(u));
   float high = round_ * sqrt(max(0., 1. - (warp ? s4 * s4 * .88 : s4 * .90)));
   // twist: hairs climb round the thread, and every few of them lie together
   float climb = theta * .62 + along * (warp ? .62 : .74) + own.g * 3.;
   vec4 a = grain(vec2(climb * .23, along * .013 + id * 3.1)), b = grain(vec2(climb * .71, along * .034 - id * 1.7));
   float lie = abs(fract(climb + (a.g - .5) * .5) - .5) * 2.;
   float groove = smoothstep(.0, .42, lie), hair = (a.r - .5) * .9 + (b.r - .5) * .8;
-  float crown = high * (.72 + .28 * groove) + hair * .20 * round_;
+  // a float is a bow: rubbed at its top, blue where it goes under. In rows these bows are the twill
+  float bow = warp ? 1. - .52 * s * s : .78 - .20 * s * s;
+  float crown = high * bow * (.72 + .28 * groove) + hair * .20 * round_;
   float shade = .05 + .95 * smoothstep(.05, .92, crown);
   vec3 dyed = indigo(w * (.22 + 1.02 * smoothstep(.2, .95, crown)) + hair * .16 * smoothstep(0., .2, w)) * 1.3;
   vec3 plain = mix(vec3(.10, .13, .20), vec3(.60, .605, .59), .16 + .69 * smoothstep(0., .6, w)) * (1. + hair * .35);
+  shade *= .84 + .34 * own.r;
   // a few hairs have come loose and lie over everything in long shallow bends
   float loose = 0., pale = 0., thin = .016 + length(fwidth(p));
   for (int i = 0; i < 2; i++) {
@@ -53,8 +56,10 @@ vec3 spun(vec2 p, float w, out vec2 tilt) {
     shade *= 1. - .35 * smoothstep(.16, .0, off_) * smoothstep(2.2, 1.5, abs(h.x)) * step(.46, fate.a);
   }
   vec3 color = (warp ? dyed : plain) * shade;
+  // between threads there is one and the same dark, whoever's cell it is
+  color = mix(vec3(.0035, .0055, .012), color, smoothstep(.02, .42, crown));
   color = mix(color, mix(vec3(.15, .20, .29), vec3(.46, .49, .52), pale), loose * .6);
-  float side = x * 1.15 + (lie - .5) * .45 * (1. - groove) + hair * .5, end = s * s * s * .75;
+  float side = x * 1.15 + (lie - .5) * .45 * (1. - groove) + hair * .5, end = warp ? s * .62 : s * s * s * .75;
   tilt = warp ? vec2(side, end) : vec2(end, side);
   return color;
 }
@@ -66,13 +71,17 @@ void main() {
   vec2 tilt;
   float fuzz = .5, open = 1.;
   float w = max(uWorn * (.72 + .56 * grain(q * 19.).b), .02 + texture(uClose, vec2(q.x, -q.y) / CLOSE_SIZE + .5).r * .95);
-  Cloth c = denim(q, w, 0.);
-  color = c.color; tilt = c.tilt;
   float close_ = 1. - smoothstep(.020, .058, length(fwidth(q / PITCH)));
+  // only where one weave goes over into the other are both of them needed
+  if (close_ < 1.) {
+    Cloth c = denim(q, w, 0.);
+    color = c.color; tilt = c.tilt;
+  }
   if (close_ > 0.) {
     vec2 bent;
-    color = mix(color, spun(q / PITCH, w, bent), close_);
-    tilt = mix(tilt, bent, close_);
+    vec3 near_ = spun(q / PITCH, w, bent);
+    color = close_ < 1. ? mix(color, near_, close_) : near_;
+    tilt = close_ < 1. ? mix(tilt, bent, close_) : bent;
   }
   if (uHole > 0.) {
     // weft hangs on longer than warp, so a hole is first a ladder of white threads
@@ -215,7 +224,8 @@ void main() {
   float reach = .05 + .030 * uDips;
   float dye = smoothstep(reach + .05, reach - .09, deep + (vFibre.w - .5) * .16) * (1. - exp(-uDips * .42));
   float rub = uRubbed * smoothstep(.62, .95, vFibre.x + .22 * (grain(vec2(vAlong * .09, vFibre.y * .31)).r - .5));
-  dye *= 1. - rub * .9;
+  // first it goes from black to blue like the cloth does, then the white comes through
+  dye *= 1. - .9 * smoothstep(.55, .95, rub);
   vec3 white = mix(vec3(.72, .705, .655), vec3(.74, .74, .72), vOwn.z) * (.84 + .22 * vFibre.w);
   float shade = 1., press = 1.;
   if (vEnd.z > .5) {
@@ -237,7 +247,7 @@ void main() {
     shade = .90 + .26 * (dry.r - .5) + .20 * (fine.g - .5) - .55 * ragged * smoothstep(.48, .75, splint.r);
     N = normalize(N + mat3(uYarnAt) * vec3((dry.gb - .5) * .55 + (splint.gb - .5) * ragged * 1.1, (fine.r - .5) * .35) / length(uYarnAt[0].xyz));
   }
-  vec3 color = mix(white, indigo(mix(.62, .04, dye * (1. - exp(-uDips * .22)) * 1.06)), dye) * shade;
+  vec3 color = mix(white, indigo(mix(.62, .04, dye * (1. - exp(-uDips * .22)) * 1.06) + rub * .95), dye) * shade;
   float end = exp(-max(vAlong, 0.) * 5.);
   float gap = smoothstep(-.4, .75, dot(N, V));
   float open = mix(smoothstep(.55, 1., vFibre.x), .82, end) * (.35 + .65 * gap);

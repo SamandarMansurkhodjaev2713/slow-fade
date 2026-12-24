@@ -103,6 +103,16 @@ const bytes = (data: Uint8Array, w: number, h: number): DataTexture => {
   return t;
 };
 
+/** Made on its own, before the rest: getting hold of the graphics card takes the longest of all. */
+export const painter = (canvas: HTMLCanvasElement): WebGLRenderer =>
+  new WebGLRenderer({
+    canvas,
+    antialias: false,
+    alpha: false,
+    powerPreference: 'high-performance',
+    stencil: false,
+  });
+
 export class World {
   readonly renderer: WebGLRenderer;
   /** Nothing can be drawn before the noise is there. */
@@ -173,14 +183,8 @@ export class World {
   private readonly copy: RawShaderMaterial;
   private readonly sunCamera = new OrthographicCamera(-0.66, 0.66, 0.66, -0.66, 0.1, 5);
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({
-      canvas,
-      antialias: false,
-      alpha: false,
-      powerPreference: 'high-performance',
-      stencil: false,
-    });
+  constructor(renderer: WebGLRenderer) {
+    this.renderer = renderer;
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
     this.shadow = new WebGLRenderTarget(SHADOW, SHADOW, {

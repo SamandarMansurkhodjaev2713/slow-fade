@@ -1,6 +1,6 @@
 import { clamp, follow } from '../motion/ease';
 import { Loop } from '../motion/loop';
-import { World } from './world';
+import { painter, World } from './world';
 
 export interface Scenery {
   /** Moves everything by dt and draws. Says whether another frame is needed. */
@@ -29,8 +29,11 @@ export class Stage {
   private since = 0;
   private scenery: Scenery | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    this.world = new World(canvas);
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    renderer = painter(canvas),
+  ) {
+    this.world = new World(renderer);
     this.loop = new Loop((dt, now) => {
       if (!this.scenery) return false;
       const more = this.scenery.tick(dt);
@@ -89,6 +92,12 @@ export class Stage {
     this.world.sharpen(this.share);
   }
 }
+
+/** Lets the page draw a frame between two pieces of work. */
+export const breath = (): Promise<void> =>
+  new Promise((done) => {
+    requestAnimationFrame(() => setTimeout(done));
+  });
 
 /** The next moment when the browser has nothing better to do. */
 export const idle = (): Promise<void> =>

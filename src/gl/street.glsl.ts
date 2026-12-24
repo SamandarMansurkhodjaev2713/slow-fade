@@ -110,18 +110,17 @@ void main() {
       float worn = smoothstep(.62, .78, fine.r * .5 + brush.b * .5);
       color = mix(color, vec3(.022, .045, .135) * (.9 + .5 * fine.g), ink * (1. - worn * .75) * .92 * (1. - still));
     }
-    // a door, shutters, a workshop, a pipe: what else a street has between two numbers
+    // a door, shutters, a workshop: what else a street has between two numbers. The last stretch is for the stone
     if (uCell > -5. && still < .99) {
       float way = along / GAP, who = floor(way);
       vec2 m = vec2((.5 - fract(way)) * GAP / 1.4 + .5, vPos.y / 2.1);
-      if (who >= 0. && who < 4. && all(greaterThan(m, vec2(0))) && all(lessThan(m, vec2(1)))) {
-        float slot = who > 2.5 ? 4. : who;
+      if (who >= 0. && who < 3. && all(greaterThan(m, vec2(0))) && all(lessThan(m, vec2(1)))) {
         // what stands in the opening stands a hand's length back: the eye meets the side of the wall first
         const float DEEP = .15;
         vec2 p = vec2((m.x - .5) * 1.4, vPos.y);
-        vec4 hole = opening(slot);
+        vec4 hole = opening(who);
         float reveal = 0.;
-        if (slot < 3. && inside(p, hole, .001) > .5) {
+        if (inside(p, hole, .001) > .5) {
           vec2 way_ = vec2(V.z, -V.y) / max(V.x, .05), toSun = vec2(-uSun.z, uSun.y) / max(uSun.x, .05);
           vec2 room = (mix(hole.xy, hole.zw, step(0., way_)) - p) / (way_ + vec2(1e-5));
           float deep = min(DEEP, min(room.x, room.y));
@@ -135,10 +134,10 @@ void main() {
           vec2 near = min(p - hole.xy, hole.zw - p);
           open *= mix(1., (.42 + .58 * smoothstep(.0, .22, near.x)) * (.36 + .64 * smoothstep(.0, .34, hole.w - p.y)), deep / DEEP);
         }
-        vec2 dx = dFdx(m) * vec2(.2, 1.), dy = dFdy(m) * vec2(.2, 1.);
+        vec2 dx = dFdx(m) * vec2(.25, 1.), dy = dFdy(m) * vec2(.25, 1.);
         float k = exp2(uBlur * .8);
         vec2 m2 = vec2(p.x / 1.4 + .5, p.y / 2.1);
-        vec4 t = textureGrad(uThings, vec2((m2.x + slot) * .2, m2.y), dx * k, dy * k);
+        vec4 t = textureGrad(uThings, vec2((m2.x + who) * .25, m2.y), dx * k, dy * k);
         float on = t.a * (1. - still);
         vec3 paint = pow(t.rgb / max(t.a, .01), vec3(2.2));
         paint = mix(vec3(luma(paint)), paint, .74);
@@ -146,8 +145,8 @@ void main() {
         paint = mix(paint, vec3(.60, .62, .65) * (.8 + .25 * brush.g), reveal);
         color = mix(color, paint * (.82 + .34 * fine.g), on);
         if (reveal < .5) N.zy *= 1. - on * .7;
-        if (slot == 2. && uNight > 0.) {
-          vec4 n = textureGrad(uThings, vec2((m2.x + 3.) * .2, m2.y), dx * k, dy * k);
+        if (who == 2. && uNight > 0.) {
+          vec4 n = textureGrad(uThings, vec2((m2.x + 3.) * .25, m2.y), dx * k, dy * k);
           vec3 lamp = pow(n.rgb / max(n.a, .01), vec3(2.2));
           float lit_ = n.a * uNight * (1. - still);
           // its light lies along the sides of the opening

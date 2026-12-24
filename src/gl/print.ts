@@ -119,7 +119,7 @@ export class Signs {
 }
 
 /** What stands between the numbers. Each picture is 1.4 metres of wall and 2.1 metres up from the slabs. */
-export const THINGS = 5;
+export const THINGS = 4;
 export function things(scale: number): CanvasTexture {
   const canvas = document.createElement('canvas');
   const [w, h] = [1.4, 2.1];
@@ -348,36 +348,5 @@ export function things(scale: number): CanvasTexture {
       box(x, 0.47, 0.005, 1.52, night ? '#8a5524' : '#59606c');
     if (!night) soft(-0.56, 1.6, 1.12, 0.43, 0.5);
   }
-
-  // a drainpipe, and the stain it has made
-  at(4);
-  const stain = g.createLinearGradient(-0.22, 0, 0.26, 0);
-  stain.addColorStop(0, 'rgb(70 76 84 / 0)');
-  stain.addColorStop(0.5, 'rgb(60 68 72 / .5)');
-  stain.addColorStop(1, 'rgb(70 76 84 / 0)');
-  box(-0.22, 0, 0.48, 1.5, stain);
-  const round = g.createLinearGradient(-0.055, 0, 0.055, 0);
-  for (const [k, c] of [
-    [0, '#3c4550'],
-    [0.28, '#aab3bd'],
-    [0.45, '#8c96a2'],
-    [0.8, '#3a424d'],
-    [1, '#1d2229'],
-  ] as const)
-    round.addColorStop(k, c);
-  box(0.055, 0.1, 0.05, 2.0, 'rgb(10 14 22 / .42)');
-  box(-0.055, 0.12, 0.11, 1.98, round);
-  g.save();
-  g.translate(0, -0.13);
-  g.rotate(-0.55);
-  box(-0.055, -0.1, 0.11, 0.17, round);
-  g.restore();
-  for (const y of [0.55, 1.55]) {
-    box(-0.085, y, 0.17, 0.045, '#59616c');
-    box(-0.085, y + 0.036, 0.17, 0.009, '#b7bfc9');
-  }
-  // rust starts under the collars
-  touched(0, 0.5, 0.05, 0.11, '#7a4a2c', 420);
-  touched(0.01, 1.51, 0.045, 0.09, '#7a4a2c', 610);
   return texture(canvas);
 }

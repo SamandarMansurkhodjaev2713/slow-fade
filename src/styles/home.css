@@ -388,6 +388,15 @@
   }
 }
 
+@media (max-width: 340px) {
+  .live .cut .patch {
+    gap: 0.4rem;
+    padding-inline: 0.65rem 0.75rem;
+    font-size: 1rem;
+    letter-spacing: -0.02em;
+  }
+}
+
 /* and on short ones the ticket keeps off the hem that is being pulled */
 @media (max-width: 860px) and (max-height: 700px) {
   .live .stop .words {

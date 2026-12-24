@@ -107,3 +107,20 @@ was sent back and what came of it.
 | "The rest is how you sit", said the ticket, and nobody sat                | A limestone ledge by the last number. The pair steps up to it and sits down while you scroll, and the last wear comes out in the folds |
 | After sitting down both hems hung in the air                              | The pair settles on lower stone, and the hems come down to the slabs                                                                   |
 | On the narrowest phones a price tag ran off the ticket                    | The ticket, its tape and its button were set again for 320 and 360 pixels                                                              |
+
+## Round 10: finishing
+
+| Seen                                                                                      | Done                                                                                                                           |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| On the way into the cloth two weaves crossed each other like a grid                       | The camera keeps the warp upright under the lens, as on the workbench that takes over                                          |
+| Close up, white threads were squares and blue ones smooth bars                            | Each float is an oval bow spun from slanting hairs, rubbed at its top and blue where it dives; a few loose hairs lie over them |
+| The cut thread appeared as a small dark dot                                               | It is as thick as its neighbours and is pulled up out of the cloth hair by hair                                                |
+| One hem of the seated pair hung a finger above the slabs                                  | Each leg comes down on its own                                                                                                 |
+| Black stitches looked over the edge of the waistband                                      | Stitches on the far side of the cloth are not drawn                                                                            |
+| Joints between slabs were rows of black dots                                              | A joint thinner than a pixel is a grey line                                                                                    |
+| The ticket about the thread stood over a still picture                                    | While it is read, the skin of the thread goes white                                                                            |
+| Slowly scrolled down and up, words came and went at slightly different places             | One border for both ways; a test walks the page in steps of two per cent                                                       |
+| On phones the hem that is pulled was under the ticket, and a price broke into three lines | The pair stands higher, prices do not break, one height of the ticket for all cuts                                             |
+| On a phone the new pair covered the waist of the seated one                               | They stand a step apart, and the whole seated pair is in the picture                                                           |
+| The way out of the cloth had a dull middle: dark blue and small letters                   | It goes in one pull                                                                                                            |
+| The page held its breath while the graphics card was being asked for                      | The card, the street, the first picture and its film are made one after the other, with a frame between                        |

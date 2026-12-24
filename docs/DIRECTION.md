@@ -11,7 +11,7 @@ the soak, and the table on each cut shows both numbers.
 **The place.** One street, late sun, a limewashed wall with a red line painted along it. The line is
 the red thread in the edge of old shuttle-loom cloth. Months are stencilled on the wall, and the
 shade of the trees thins out as the year goes. Between the numbers there is a door, a pair of
-shutters, a drainpipe and the workshop window. The second winter is walked at night, under lamps.
+shutters and the workshop window. The second winter is walked at night, under lamps.
 
 **The path.**
 

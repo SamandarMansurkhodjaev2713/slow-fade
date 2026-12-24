@@ -129,8 +129,19 @@ export class Bench {
   }
   private readonly spot = new Vector3();
   private readonly turn = new Matrix4();
-  /** x and y in halves of the screen, size: radius of the thread in halves of its height. */
-  hang(x: number, y: number, size: number, tiltX: number, tiltY: number, roll: number): void {
+  /**
+   * x and y in halves of the screen, size: radius of the thread in halves of its height, z: how far it
+   * stands out of the cloth, in the same measure. Below nought it is still in there.
+   */
+  hang(
+    x: number,
+    y: number,
+    size: number,
+    tiltX: number,
+    tiltY: number,
+    roll: number,
+    z = 0.9,
+  ): void {
     const { uYarnAt } = this.uniforms;
     const { half } = this;
     uYarnAt.value
@@ -138,7 +149,7 @@ export class Bench {
       .premultiply(this.turn.makeRotationX(tiltX))
       .premultiply(this.turn.makeRotationY(tiltY))
       .scale(this.spot.setScalar(size * half))
-      .setPosition(x * half * this.aspect, y * half, half * 0.9);
+      .setPosition(x * half * this.aspect, y * half, half * z);
   }
   /** `over`: on top of the street that has just been drawn. */
   draw(over = false): void {

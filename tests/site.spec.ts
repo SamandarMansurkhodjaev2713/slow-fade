@@ -215,6 +215,13 @@ test('going down and going up, the same words stand at the same height of the pa
         const way = document.documentElement.scrollHeight - innerHeight;
         scrollTo({ top: way * share, behavior: 'instant' });
         await new Promise((done) => setTimeout(done, 300));
+        // a slow machine may still be bringing them in: what counts is what stands there in the end
+        await Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+            .map((a) => a.finished),
+        );
         const words = [...document.querySelectorAll<HTMLElement>('.stop')].filter((stop) => {
           const el = stop.querySelector('.words');
           return el && Number(getComputedStyle(el).opacity) > 0.95;

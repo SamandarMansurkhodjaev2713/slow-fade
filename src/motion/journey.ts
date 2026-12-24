@@ -126,14 +126,16 @@ export class Journey {
     const stay = (this.stays[i] ?? 0) + this.high * beside;
     return clamp((y - (this.tops[i] ?? 0)) / (2 * stay) + 0.5);
   }
-  /** `hold` is the share of the way spent standing at each end. */
-  at(y: number, hold = 0.26): number {
+  /** `hold`: the share of the way spent standing at each end. */
+  at(y: number): number {
     const { tops, stays } = this;
     const last = tops.length - 1;
     for (let i = 0; i < last; i++) {
       const a = (tops[i] ?? 0) + (stays[i] ?? 0);
       const b = (tops[i + 1] ?? 0) - (stays[i + 1] ?? 0);
       if (y >= b && i < last - 1) continue;
+      // out of the cloth it goes in one pull: half-way there is nothing to look at
+      const hold = i ? 0.26 : 0.36;
       const f = clamp((y - a) / Math.max(1, b - a));
       return i + smooth(clamp((f - hold) / (1 - 2 * hold)));
     }

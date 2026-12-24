@@ -11,7 +11,8 @@ import { Label } from './label';
 import { Garment, KNEE, worn } from './garment';
 import { Signs, things, Words } from './print';
 import { LAP, type Place, type Shot, TALL, WIDE } from './shots';
-import { idle, scaleOf, type Scenery, Stage } from './stage';
+import { breath, idle, scaleOf, type Scenery, Stage } from './stage';
+import { painter } from './world';
 
 const HERO_FOV = 27;
 /** Seconds from one pick to the next, and how much of the picture is woven after each. */
@@ -43,11 +44,19 @@ const LENS = [0.0098, 0.0066] as const;
 const DAY = new Vector3(0.27, 0.335, 0.46);
 const DARK = new Vector3(0.036, 0.062, 0.14);
 
-export const startHome = (canvas: HTMLCanvasElement, models: string, events: HomeEvents): Home =>
-  new Home(canvas, models, events);
+export const startHome = async (
+  canvas: HTMLCanvasElement,
+  models: string,
+  events: HomeEvents,
+): Promise<Home> => {
+  const renderer = painter(canvas);
+  await breath();
+  const stage = new Stage(canvas, renderer);
+  await breath();
+  return new Home(stage, models, events);
+};
 
 export class Home implements Scenery {
-  private readonly stage: Stage;
   private readonly pair: Garment;
   private readonly bench: Bench;
   private readonly journey = new Journey();
@@ -86,12 +95,11 @@ export class Home implements Scenery {
   private readonly done = new Promise<void>((resolve) => (this.finished = resolve));
 
   constructor(
-    canvas: HTMLCanvasElement,
+    private readonly stage: Stage,
     models: string,
     private readonly events: HomeEvents,
   ) {
-    this.stage = new Stage(canvas);
-    const { world, calm } = this.stage;
+    const { world, calm } = stage;
     this.pair = new Garment(world, models, innerWidth >= 700);
     this.label = new Label(world, this.pair);
     this.bench = new Bench(world, innerWidth < 700 ? 520 : 900);
@@ -122,9 +130,12 @@ export class Home implements Scenery {
       world.ready,
       document.fonts.load('800 40px Franklin'),
     ]);
+    // one after the other, with a frame between: together they would hold the page up
     world.warm(world.sheet, camera);
+    await breath();
     world.warmPage();
     this.listen();
+    await breath();
     this.stage.play(this);
     this.html.classList.add('live');
     onLanguage(() => this.embroider());
@@ -563,7 +574,7 @@ export class Home implements Scenery {
     const { pair, tall, strolls } = this;
     const { world } = this.stage;
     // on this side of the stone, clear of the one that sits down on it
-    const [x, stop] = tall ? [-0.4, 0.5] : [-0.4, 0.74];
+    const [x, stop] = tall ? [-0.4, 0.6] : [-0.4, 0.74];
     const z = strolls ? stop + this.ahead(why) : stop;
     const near =
       t < why - 0.02 &&
@@ -671,15 +682,17 @@ export class Home implements Scenery {
     // each rub takes a little paint: while it is being read about, the skin of the thread goes white
     const read = this.journey.through('why', this.y, 0.75);
     this.rubbed = this.stage.calm ? read : follow(this.rubbed, read, 5, dt);
-    b.uRubbed.value = 0.85 * smooth(span(this.rubbed, 0.45, 1));
+    b.uRubbed.value = 0.4 + 0.5 * smooth(span(this.rubbed, 0.45, 1));
     b.uWorn.value = this.pair.wornAt(LAP);
     b.uOver.value =
       f < 0 ? 1 - smooth(span(Math.log(half), Math.log(LENS[1]), Math.log(LENS[0]))) : 1;
-    b.uQuiet.value = 1 - 0.965 * smooth(span(f, -0.44, -0.2));
+    b.uQuiet.value = 1 - 0.98 * smooth(span(f, -0.44, -0.2));
     const into = f > 0 ? span(f, 0.12, 0.5) : 0;
     const aside = smooth(span(f, -0.5, -0.12)) * (1 - smooth(span(f, 0.08, 0.3)));
-    const size = (THREAD / half) * smooth(span(half, 0.0034, 0.0012)) * Math.exp(3.1 * into * into);
-    bench.yarn.visible = size > 0.004;
+    // as thick as its neighbours from the start: hair after hair it is pulled up out of the cloth
+    const pulled = smooth(span(Math.log(half), Math.log(0.0036), Math.log(0.0016)));
+    const size = (THREAD / half) * Math.exp(3.1 * into * into);
+    bench.yarn.visible = half < 0.0036;
     this.drift += this.stage.calm ? 0 : dt * 0.25;
     b.uYarn.value.set(0.55 + Math.sin(this.drift) * 0.02, this.drift, 0.35 + 0.25 * aside);
     bench.hang(
@@ -689,6 +702,7 @@ export class Home implements Scenery {
       -0.22 * aside,
       (tall ? -0.4 : -0.62) * aside,
       this.drift * 0.12 + this.rubbed * 0.5,
+      mix(-0.5 * size, 0.9, pulled),
     );
     this.stage.world.uniforms.uDim.value = 1;
   }

@@ -77,11 +77,16 @@ addEventListener(
 
 const main = document.querySelector<HTMLElement>('main');
 const canvas = document.querySelector<HTMLCanvasElement>('#world');
-const able = drawable(canvas);
-if (!able) html.classList.add('flat');
-/** The words are on screen before the heavy part is even asked for. */
-const later = (fn: () => void | Promise<void>): void => {
-  requestAnimationFrame(() => setTimeout(() => void fn()));
+const breath = (): Promise<void> =>
+  new Promise((done) => {
+    requestAnimationFrame(() => setTimeout(done));
+  });
+/** The words are on screen before the heavy part is even asked for, and before the graphics card is. */
+const later = async (fn: () => Promise<void>): Promise<void> => {
+  await breath();
+  if (!drawable(canvas)) return void html.classList.add('flat');
+  await breath();
+  await fn();
 };
 
 if (main && page === 'order') startOrder(main);
@@ -94,8 +99,8 @@ if (main && isCut(page)) {
     fitting?.setMonths(m);
   });
   startTurn(main, (by) => fitting?.spin(by) ?? 0);
-  if (canvas && able)
-    later(async () => {
+  if (canvas)
+    void later(async () => {
       const { Fitting } = await import('./gl/fitting');
       walker = fitting = new Fitting(canvas, models, page);
       fitting.setMonths(months);
@@ -109,15 +114,16 @@ if (main && page === 'mill') {
     dips = n;
     mill?.dip(n);
   });
-  if (canvas && able)
-    later(async () => {
+  if (canvas)
+    void later(async () => {
       const { Mill } = await import('./gl/cloth');
       mill = new Mill(canvas);
       mill.dip(dips);
     });
 }
 
-if (main && canvas && page === 'lost') startLost(main, canvas, able, () => sound.play('pop'));
+if (main && canvas && page === 'lost')
+  startLost(main, canvas, drawable(canvas), () => sound.play('pop'));
 
 if (main && page === 'home') {
   let home: Home | null = null;
@@ -141,10 +147,10 @@ if (main && page === 'home') {
   sewn();
   onLanguage(sewn);
   marks.watch(sewn);
-  if (canvas && able)
-    later(async () => {
+  if (canvas)
+    void later(async () => {
       const { startHome } = await import('./gl/home');
-      walker = home = startHome(canvas, models, {
+      walker = home = await startHome(canvas, models, {
         marked: () => {
           state = 'marked';
           tell();

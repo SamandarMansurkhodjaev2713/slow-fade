@@ -1,3 +1,4 @@
+import { smooth, span } from '../motion/ease';
 /**
  * A sewn pair as the pattern cutter packed it: points of the simulated cloth, the flat pattern they
  * were cut from, and everything a machinist adds. Added parts know which three points they hang on,
@@ -188,7 +189,7 @@ export const loadShape = async (url: string): Promise<Shape> =>
  * At full stride both hems of an empty pair hang in the air: there are no shoes to fill the gap. The
  * hips come down a little further than on a body, and the walk gets its weight back.
  */
-function settled(steps: Bare, share: number): Bare {
+function settled(steps: Bare, share: number, stand = share > 0.8): Bare {
   const { points, open, worn } = steps;
   const moment = (points.length / open.length) * (worn.length / 2);
   for (let base = 0; base < points.length; base += moment) {
@@ -196,6 +197,16 @@ function settled(steps: Bare, share: number): Bare {
     for (let i = base + 1; i < base + moment; i += 3) low = Math.min(low, points[i] ?? 0);
     const down = Math.max(0, low - 0.0022) * share;
     for (let i = base + 1; i < base + moment; i += 3) points[i] = (points[i] ?? 0) - down;
+    if (!stand) continue;
+    // each leg on its own comes down to the slabs: two centimetres that a shin does not show
+    const gap = [Infinity, Infinity];
+    const leg = (i: number): 0 | 1 => ((points[i - 1] ?? 0) < 0 ? 0 : 1);
+    for (let i = base + 1; i < base + moment; i += 3)
+      gap[leg(i)] = Math.min(gap[leg(i)] ?? 0, (points[i] ?? 0) - 0.0022);
+    for (let i = base + 1; i < base + moment; i += 3) {
+      const y = points[i] ?? 0;
+      points[i] = y - Math.max(0, gap[leg(i)] ?? 0) * (1 - smooth(span(y, 0.1, 0.34)));
+    }
   }
   return steps;
 }
