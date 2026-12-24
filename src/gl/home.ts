@@ -478,6 +478,8 @@ export class Home implements Scenery {
     // until the pair is here the first screen stays: over it there are photographs
     const t = this.baked ? this.place : 0;
     const weaving = this.weave(dt);
+    if (this.drawn < 3 && (this.loom < 0 || this.loom > 0.15) && ++this.drawn === 2)
+      this.html.classList.add('spun');
     this.quiet();
 
     const first = clamp(t);
@@ -940,6 +942,7 @@ export class Home implements Scenery {
     uDim.value = 0.5 + 0.5 * smooth(this.loom / 0.8);
     return true;
   }
+  private drawn = 0;
   private beat = PICK;
   /** Whoever has been reading the printed name for a while is not made to wait for the woven one. */
   private hurry(): void {

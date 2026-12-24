@@ -20,9 +20,9 @@ slowed down four times; it is not a real phone.
 
 | Compressed                                           | Desktop | Phone  |
 | ---------------------------------------------------- | ------- | ------ |
-| Page, styles and the script that makes it usable     | 29 KB   | 29 KB  |
-| Drawing code, asked for once the words are on screen | 179 KB  | 179 KB |
-| The pair, two cuts, a walk, a hem, sitting down      | 4.3 MB  | 1.1 MB |
+| Page, styles and the script that makes it usable     | 37 KB   | 37 KB  |
+| Drawing code, asked for once the words are on screen | 186 KB  | 186 KB |
+| The pair, two cuts, a walk, a hem, sitting down      | 4.3 MB  | 1.2 MB |
 
 ## What keeps it smooth
 

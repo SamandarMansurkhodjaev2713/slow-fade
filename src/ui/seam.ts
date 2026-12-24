@@ -30,11 +30,14 @@ export class Seam {
   private readonly dialog = document.querySelector<HTMLDialogElement>('dialog.seam');
   private readonly button = document.querySelector<HTMLButtonElement>('[data-menu]');
   private readonly canvas = document.querySelector<HTMLCanvasElement>('.rip');
+  private readonly lining = document.querySelector<HTMLElement>('.lining');
   private readonly labels = [...document.querySelectorAll<HTMLElement>('.lining [data-tag]')];
   private readonly pattern = lining();
   private open = false;
   /** Where a link of the menu has led on this very page: that is where the focus goes. */
   private led: HTMLElement | null = null;
+  /** Only whoever opened it from the keyboard needs to be shown where the focus has gone back to. */
+  private byKey = false;
   private at = 0;
   private last = 0;
   private frame = 0;
@@ -46,7 +49,10 @@ export class Seam {
     const { dialog, button } = this;
     if (!dialog || !button) return;
     button.setAttribute('aria-expanded', 'false');
-    button.addEventListener('click', () => this.set(true));
+    button.addEventListener('click', (e) => {
+      this.byKey = e.detail === 0;
+      this.set(true);
+    });
     dialog.querySelector('[data-close]')?.addEventListener('click', () => this.set(false));
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
@@ -163,8 +169,12 @@ export class Seam {
     else if (!this.open) {
       this.dialog?.close();
       // not every browser counts a pressed button as focused
-      (this.led ?? this.button)?.focus({ preventScroll: true });
+      const to = this.led ?? this.button;
       this.led = null;
+      if (!to) return;
+      to.classList.toggle('quiet', !this.byKey);
+      to.addEventListener('blur', () => to.classList.remove('quiet'), { once: true });
+      to.focus({ preventScroll: true });
     }
   };
 
@@ -261,9 +271,22 @@ export class Seam {
         g.stroke();
       }
     }
+    // the labels are sewn to the lining: nothing of them is seen before the cloth over them has parted
+    if (this.lining) {
+      const points: [number, number][] = [];
+      for (let i = 0; i <= rows; i++) {
+        const y = i / rows;
+        const middle = (left(y) + right(y)) / 2;
+        points[i] = [Math.min(left(y) + 14, middle), y];
+        points[rows * 2 + 1 - i] = [Math.max(right(y) - 14, middle), y];
+      }
+      this.lining.style.clipPath =
+        at >= 1
+          ? ''
+          : `polygon(${points.map(([px, y]) => `${px.toFixed(1)}px ${y === 1 ? '100%' : `${(y * h).toFixed(1)}px`}`).join()})`;
+    }
     this.labels.forEach((label, i) => {
       const show = clamp((this.gap((this.tops[i] ?? 0) / h, at) - 0.36) * 2.6);
-      label.style.opacity = String(Math.min(1, show * 1.6));
       label.style.transform =
         show >= 1
           ? ''

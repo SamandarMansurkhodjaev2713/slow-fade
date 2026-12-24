@@ -100,6 +100,13 @@ test('the menu is a dialog that gives the focus back', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog.seam')).toBeHidden();
   await expect(button).toBeFocused();
+  // the ring round it is for whoever came with the keyboard
+  await expect(button).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.lining nav a').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  await expect(button).toHaveCSS('outline-style', 'solid');
 });
 
 test('the bare lining closes the menu, and so does a finger that pulls the seam together', async ({

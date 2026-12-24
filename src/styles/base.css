@@ -115,6 +115,10 @@ button {
   outline: 3px solid var(--thread);
   outline-offset: 4px;
 }
+/* given back to somebody who works with a mouse or a finger, who need not be shown where it is */
+.quiet:focus-visible {
+  outline: none;
+}
 
 /* only what is sewn can be pressed: a link is one row of stitches, a button is a riveted patch */
 .line {
@@ -577,7 +581,7 @@ a.going {
   .top {
     transition: translate 0.28s var(--cloth);
   }
-  .tucked .top:not(:focus-within) {
+  .tucked .top:not(:has(:focus-visible:not(.quiet))) {
     translate: 0 -110%;
   }
   html {

@@ -33,7 +33,11 @@
   display: none;
 }
 /* once the loom has it, the title is thread: the letters below stay for reading aloud */
+/* the printed name stays until the loom is really running, or the cloth is really there */
 .live .hero :is(h1, .woven-size) {
+  transition: color 0.22s linear;
+}
+.live.spun .hero :is(h1, .woven-size) {
   color: transparent;
 }
 .under {
