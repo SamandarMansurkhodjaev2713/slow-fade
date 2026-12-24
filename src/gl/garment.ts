@@ -581,8 +581,11 @@ export class Garment {
     const { x: px, y: py, z: pz } = this.world.uniforms.uStand.value;
     const [c, s] = [Math.cos(this.uniforms.uYaw.value), Math.sin(this.uniforms.uYaw.value)];
     const t = this.uniforms.uMorph.value;
+    // how many metres one unit of the screen is, a metre away from the lens
+    const wide = 1 / (camera.projectionMatrix.elements[5] ?? 1);
+    const step = cloth.point.length > 24000 ? 2 : 1;
     let [best, near] = [-1, Infinity];
-    for (let i = 0; i < cloth.point.length; i += 2) {
+    for (let i = 0; i < cloth.point.length; i += step) {
       if ((cloth.piece[i] ?? 9) > 3) continue;
       const k = (cloth.point[i] ?? 0) * 4;
       const lx = mix(this.one[k] ?? 0, this.two[k] ?? 0, t);
@@ -593,9 +596,9 @@ export class Garment {
       const w = at(3) * wx + at(7) * wy + at(11) * wz + at(15);
       const dx = ((at(0) * wx + at(4) * wy + at(8) * wz + at(12)) / w - x) * camera.aspect;
       const dy = (at(1) * wx + at(5) * wy + at(9) * wz + at(13)) / w - y;
-      const d = (dx * dx + dy * dy) * w * w;
+      const d = (dx * dx + dy * dy) * (w * wide) ** 2;
       // within a finger's width the cloth nearest to the lens is the one that is touched
-      if (d > 0.00016) continue;
+      if (d > 0.00015) continue;
       const score = w + d * 90;
       if (score < near) [best, near] = [i, score];
     }

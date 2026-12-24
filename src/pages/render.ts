@@ -58,7 +58,7 @@ function header(c: Context): string {
   return `<header class="top">
 <a class="skip" href="${link('straight')}">${t.nav.skip}</a>
 <a class="brand" href="${link('home')}" aria-label="${t.nav.home}">Slow Fade</a>
-<div class="tools"><button type="button" class="hear" data-sound aria-pressed="false" aria-label="${t.nav.sound}"><span>${t.nav.sound}</span>${THREAD}</button>${swap(c)}${isCut(page) ? `<a class="line start" href="${link('order')}">${t.nav.order}</a>` : `<a class="line start" href="${link('straight')}">${t.nav.start}</a>`}
+<div class="tools"><button type="button" class="hear" data-sound aria-pressed="false" aria-label="${t.nav.sound}"><span>${t.nav.sound}</span>${THREAD}</button>${swap(c)}${isCut(page) ? `<a class="line start" href="${link('order')}" data-pairs>${t.nav.order}</a>` : `<a class="line start" href="${link('straight')}">${t.nav.start}</a>`}
 <button type="button" class="line ripper" aria-haspopup="dialog" data-menu>${t.nav.menu}</button></div>
 </header>
 <dialog class="seam" aria-label="${t.nav.label}">
@@ -160,8 +160,8 @@ function pair(c: Context, cut: Cut): string {
 <fieldset><legend>${p.leg}</legend><div class="sizes">${options('l', LEGS, 32)}</div></fieldset>
 <div class="gone" hidden><p role="status" data-gone></p><div class="field"><label for="tell">${p.email}</label><input id="tell" type="email" autocomplete="email" aria-describedby="tell-e"><p class="error" id="tell-e" role="alert"></p></div>${press(p.tell, 'type="button" data-tell')}</div>
 <div class="have" hidden><p data-have></p>${patch(link('order'), t.nav.order)}</div>
-${press(p.add(CUTS[cut].price), 'type="submit" data-add')}
-<p class="after" role="status" data-after></p>
+<div class="into">${press(p.add(CUTS[cut].price), 'type="submit" data-add')}
+<p class="after" role="status" data-after></p></div>
 <p class="soak">${p.soak}</p>
 <noscript><p>${p.noscript}</p></noscript>
 </form>

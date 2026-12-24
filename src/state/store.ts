@@ -1,11 +1,19 @@
 /** Browser storage that may be forbidden, full or empty. The page works the same without it. */
-const PREFIX = 'slow-fade:';
+export const PREFIX = 'slow-fade:';
 
 export function read(key: string): string | null {
   try {
     return localStorage.getItem(PREFIX + key);
   } catch {
     return null;
+  }
+}
+/** Is there a store at all? */
+export function stored(): boolean {
+  try {
+    return typeof localStorage.length === 'number';
+  } catch {
+    return false;
   }
 }
 export function write(key: string, value: string | null): void {

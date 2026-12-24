@@ -1,5 +1,5 @@
 import { type Cut, isCut, LEGS, priceOf, WAISTS, type Weight, WEIGHTS } from './cuts';
-import { readJson, write } from './store';
+import { PREFIX, readJson, stored, write } from './store';
 
 export interface Line {
   readonly cut: Cut;
@@ -40,11 +40,30 @@ let lines: readonly Line[] = (() => {
 })();
 
 export const order = (): readonly Line[] => lines;
+export const pairs = (): number => lines.reduce((n, l) => n + l.count, 0);
+
+const waiting: (() => void)[] = [];
+/** Called whenever the list changes: here, in another tab, or while this page lay in the history. */
+export function onOrder(tell: () => void): void {
+  waiting.push(tell);
+}
+const again = (): void => {
+  const saved = readJson('order');
+  lines = Array.isArray(saved) ? saved.filter(isLine) : [];
+  for (const tell of waiting) tell();
+};
+addEventListener('storage', (e) => {
+  if (e.key === `${PREFIX}order` || e.key === null) again();
+});
+addEventListener('pageshow', (e) => {
+  if (e.persisted && stored()) again();
+});
 const same = (a: Line, b: Line): boolean =>
   a.cut === b.cut && a.waist === b.waist && a.leg === b.leg && a.weight === b.weight;
 function save(next: readonly Line[]): void {
   lines = next;
   write('order', next.length ? JSON.stringify(next) : null);
+  for (const tell of waiting) tell();
   // an order that is paid or emptied must not come back with the address
   const url = new URL(location.href);
   if (next.length || !url.searchParams.has('pair')) return;

@@ -69,7 +69,7 @@
   touch-action: pan-y;
 }
 .live .rub,
-.live .walk.near {
+.live.near {
   cursor: var(--finger);
 }
 /* on the way down into the cloth there is nothing to read for a while: one line says where we are */
@@ -168,6 +168,7 @@
   padding: 1.7rem 2.2rem 1.7rem;
 }
 /* the pair can be rubbed with a finger going sideways; up and down still turns the page */
+.live .hero,
 .live .walk {
   touch-action: pan-y;
   user-select: none;
@@ -298,6 +299,8 @@
   display: block;
   position: fixed;
   inset: 0;
+  /* bare plaster, until the photograph itself is here */
+  background: #cdd0d4;
 }
 .live:not(.ready) .stop > .still img {
   width: 100%;

@@ -171,7 +171,7 @@ export const en = {
       `We would write to ${m} when lot 28 is cut. This is a demo, so nothing was sent.`,
     add: (p: number): string => `Add for €${p}`,
     added: 'In your order',
-    toOrder: 'Go to your order',
+    toOrder: 'See it',
     noscript: 'Choosing a size needs JavaScript. The measurements below are for waist 32, leg 32.',
   },
   mill: {

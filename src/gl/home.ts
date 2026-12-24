@@ -7,6 +7,7 @@ import { patience } from '../motion/patience';
 import { BY_HEM } from '../state/cuts';
 import { marks } from '../state/marks';
 import { firstTime } from '../state/store';
+import { backToPlace } from '../ui/ways';
 import { Bench } from './bench';
 import { Director, season } from './director';
 import { Label } from './label';
@@ -147,11 +148,13 @@ export class Home implements Scenery {
     this.listen();
     await breath();
     if (this.html.classList.contains('flat')) return;
+    this.hurry();
     this.stage.play(this);
     // in the first frame the words of the other places are already gone
     this.journey.speak(scrollY);
     this.html.classList.add('live');
     this.links();
+    backToPlace();
     // opened in the middle, the page is there at once: the camera does not run down the whole street
     this.y = this.lastY = scrollY;
     this.place = this.journey.at(this.y);
@@ -326,7 +329,6 @@ export class Home implements Scenery {
 
   /** The pair can be rubbed wherever it stands: with a pressed mouse, or with a finger going sideways. */
   private grip(): void {
-    const walk = document.querySelector<HTMLElement>('.walk');
     const at = new Vector2();
     let down = false;
     let rest = 0;
@@ -337,29 +339,36 @@ export class Home implements Scenery {
       return this.pair.touch((x / width) * 2 - 1, 1 - (y / height) * 2, world.camera);
     };
     const lift = (): void => void (down = false);
-    walk?.addEventListener('pointerdown', (e) => {
-      if (e.button || (e.target instanceof Element && e.target.closest('a, button'))) return;
+    const why = this.journey.index('why');
+    /** Is the pair out on the street, and nothing lying over it? The page under it may be any part of the page. */
+    const free = (e: Event): boolean =>
+      this.baked &&
+      this.place > 0.7 &&
+      this.place < why - 0.6 &&
+      !(
+        e.target instanceof Element && e.target.closest('header, dialog, footer, .words, a, button')
+      );
+    document.addEventListener('pointerdown', (e) => {
+      if (e.button || !free(e)) return;
       down = true;
       dragged = false;
       at.set(e.clientX, e.clientY);
     });
-    walk?.addEventListener('click', (e) => {
-      if (dragged || !this.pair.ready || !this.baked) return;
-      if (e.target instanceof Element && e.target.closest('a, button')) return;
+    document.addEventListener('click', (e) => {
+      if (dragged || !free(e)) return;
       const place = under(e.clientX, e.clientY);
       if (!place || !marks.rubBody(...place, 0.55, 1.5)) return;
       this.events.sound('rub', 0.6);
       marks.stroke();
     });
-    walk?.addEventListener(
+    document.addEventListener(
       'pointermove',
       (e) => {
-        if (!this.pair.ready || this.loom >= 0) return;
         if (!down) {
           // over the cloth the pointer is a fingertip
           if (e.pointerType !== 'mouse' || e.timeStamp - looked < 110) return;
           looked = e.timeStamp;
-          walk.classList.toggle('near', this.baked && !!under(e.clientX, e.clientY));
+          this.html.classList.toggle('near', free(e) && !!under(e.clientX, e.clientY));
           return;
         }
         const way = Math.hypot(e.clientX - at.x, e.clientY - at.y);
@@ -908,7 +917,7 @@ export class Home implements Scenery {
       uLoom.value.set(1, 1, 0);
       return false;
     }
-    this.loom += dt / PICK;
+    this.loom += dt / this.beat;
     const pick = Math.floor(this.loom);
     if (pick >= PICKS.length - 1) {
       this.finish();
@@ -926,10 +935,18 @@ export class Home implements Scenery {
     const path = width + 0.078;
     const x = way * (flight - 0.5) * path;
     uLoom.value.set(edge, x, way);
-    uReed.value.set(mix(REST, 0.0003, down * (1 - up)), (path / (0.56 * PICK)) * 0.011, 0);
-    if (f - dt / PICK < 0.68 && f >= 0.68) this.events.sound('pick', pick / PICKS.length);
+    uReed.value.set(mix(REST, 0.0003, down * (1 - up)), (path / (0.56 * this.beat)) * 0.011, 0);
+    if (f - dt / this.beat < 0.68 && f >= 0.68) this.events.sound('pick', pick / PICKS.length);
     uDim.value = 0.5 + 0.5 * smooth(this.loom / 0.8);
     return true;
+  }
+  private beat = PICK;
+  /** Whoever has been reading the printed name for a while is not made to wait for the woven one. */
+  private hurry(): void {
+    const [seen] = performance.getEntriesByName('first-contentful-paint');
+    const late = seen ? performance.now() - seen.startTime : 0;
+    if (late > 4000) this.finish();
+    else if (late > 1200) this.beat = PICK * 0.6;
   }
   /** Any action finishes the cloth at once. */
   private finish(): void {

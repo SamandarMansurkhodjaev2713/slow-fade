@@ -89,6 +89,8 @@ export function startPair(root: HTMLElement, cut: Cut, worn: (months: number) =>
     link.href = `order.html?pair=${address(line)}`;
     link.textContent = words().pair.toOrder;
     after.replaceChildren(`${words().pair.added}. `, link);
+    // on a small screen the answer may stand just below the edge
+    after.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
 
   const mail = find<HTMLInputElement>('#tell');

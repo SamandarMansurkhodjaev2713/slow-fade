@@ -241,6 +241,21 @@ for (const lang of ['', 'ru/'])
       expect(seen).toEqual([]);
     });
 
+test('one press on the pair of the first day leaves a fingertip', async ({ page, isMobile }) => {
+  await page.goto('./');
+  test.skip(!(await ready(page)), PRINTED);
+  await page.evaluate(() => scrollTo({ top: innerHeight * 1.9, behavior: 'instant' }));
+  await page.waitForTimeout(1500);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  // somewhere on the thigh: the pair stands in the middle of a phone, and right of it on a wide screen
+  const [x, y] = isMobile ? [width * 0.64, height * 0.4] : [width * 0.61, height * 0.42];
+  if (isMobile) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('slow-fade:marks') ?? ''))
+    .not.toBe('');
+});
+
 test('without WebGL the page is a printed one', async ({ page }) => {
   await page.addInitScript(noCard);
   await page.goto('./');
@@ -297,6 +312,20 @@ test('a link to the page that is open goes to its top and loads nothing', async 
   await expect(page.locator('html')).toHaveAttribute('data-same', 'yes');
 });
 
+test('Back leads to the place that was left, even if the page is loaded anew', async ({ page }) => {
+  await page.goto('./');
+  await ready(page);
+  await page.evaluate(() =>
+    scrollTo({ top: document.documentElement.scrollHeight * 0.75, behavior: 'instant' }),
+  );
+  await page.waitForTimeout(1200);
+  const down = await page.evaluate(() => scrollY);
+  await page.goto('care.html');
+  await page.goBack();
+  await ready(page);
+  await expect.poll(() => page.evaluate((y) => Math.abs(scrollY - y), down)).toBeLessThanOrEqual(4);
+});
+
 test('a button pressed before the scripts have come is not lost', async ({ page }) => {
   let go: () => void = () => undefined;
   const wait = new Promise<void>((done) => (go = done));
@@ -308,6 +337,21 @@ test('a button pressed before the scripts have come is not lost', async ({ page 
   await page.locator('[data-menu]').click();
   go();
   await expect(page.locator('dialog.seam')).toBeVisible();
+});
+
+test('a pair put on the list is answered beside the button, in the header and in the next tab', async ({
+  page,
+  context,
+}) => {
+  await page.goto('order.html');
+  const next = await context.newPage();
+  await next.goto('wide.html');
+  await next.waitForFunction(() => document.documentElement.classList.contains('able'));
+  await next.locator('[data-add]').click();
+  await expect(next.locator('[data-after] a')).toBeInViewport({ ratio: 1 });
+  if (await next.locator('.top .start').isVisible())
+    await expect(next.locator('.top .start')).toHaveAttribute('data-pairs', '1');
+  await expect(page.locator('.lines li')).toHaveCount(1);
 });
 
 test('own measures unfold into fields that can be reached', async ({ page }) => {

@@ -198,6 +198,8 @@ export class Tongue {
     for (const [el, swaps] of labels) {
       const r = el.getBoundingClientRect();
       const shown =
+        // the name on the first screen is the cloth itself, and the loom copies it from where it lies
+        !el.closest('.hero h1, .woven-size') &&
         r.width > 2 &&
         r.bottom > -40 &&
         r.top < innerHeight + 40 &&

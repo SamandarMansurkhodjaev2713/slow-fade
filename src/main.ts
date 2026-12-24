@@ -9,6 +9,7 @@ import type { Home } from './gl/home';
 import { patience } from './motion/patience';
 import { isCut } from './state/cuts';
 import { marks } from './state/marks';
+import { onOrder, pairs } from './state/order';
 import { bindSize } from './state/size';
 import { Hem } from './ui/hem';
 import { startMine } from './ui/mine';
@@ -20,6 +21,7 @@ import { Seam } from './ui/seam';
 import { startSettings } from './ui/settings';
 import { Tongue } from './ui/tongue';
 import { startTurn } from './ui/turn';
+import { backToPlace, startWays } from './ui/ways';
 
 const html = document.documentElement;
 const page = html.dataset['page'];
@@ -77,15 +79,7 @@ startSettings(
   sound.on,
   (on) => sound.set(on),
 );
-// a link to the very page that is open: up to its top, and nothing is loaded again
-document.addEventListener('click', (e) => {
-  const link = e.target instanceof Element ? e.target.closest('a') : null;
-  if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  const here = location.pathname.replace(/index\.html$/, '');
-  if (link.host !== location.host || link.pathname !== here || link.hash || link.search) return;
-  e.preventDefault();
-  scrollTo({ top: 0, behavior: 'instant' });
-});
+startWays();
 void document.fonts.load('800 40px Franklin').finally(() => html.classList.add('fonts'));
 
 // on a phone the header steps aside while the page goes down
@@ -117,7 +111,8 @@ const printed = (): void => {
   const here = read ? document.querySelector('.stop:has(.words:not(.off))') : null;
   html.classList.remove('live');
   html.classList.add('flat');
-  (here ?? document.getElementById(location.hash.slice(1)))?.scrollIntoView();
+  if (here || !backToPlace())
+    (here ?? document.getElementById(location.hash.slice(1)))?.scrollIntoView();
 };
 /** The words are on screen before the heavy part is even asked for, and before the graphics card is. */
 const later = async (fn: () => Promise<void>): Promise<void> => {
@@ -143,6 +138,13 @@ const later = async (fn: () => Promise<void>): Promise<void> => {
 const twice = <T>(get: () => Promise<T>): Promise<T> =>
   get().catch(() => new Promise((done) => setTimeout(done, 900)).then(get));
 
+// the label in the header says how many pairs are on the list
+const list = document.querySelector<HTMLElement>('.top [data-pairs]');
+if (list) {
+  const count = (): void => void (list.dataset['pairs'] = String(pairs() || ''));
+  onOrder(count);
+  count();
+}
 if (main && page === 'order') startOrder(main, (well) => sound.play(well ? 'sold' : 'wrong'));
 
 if (main && isCut(page)) {

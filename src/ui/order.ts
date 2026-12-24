@@ -1,7 +1,7 @@
 import { onLanguage, words } from '../content';
 import { priceOf } from '../state/cuts';
 import { keep, mine } from '../state/mine';
-import { change, clear, MOST, order, sums } from '../state/order';
+import { change, clear, MOST, onOrder, order, sums } from '../state/order';
 import { draft } from '../state/store';
 import { isMail, say } from './field';
 
@@ -64,7 +64,6 @@ export function startOrder(root: HTMLElement, ring: (well: boolean) => void): vo
           button.addEventListener('click', () => {
             const at = by > 0 ? 1 : 0;
             change(i, by);
-            show();
             // the list is built again, so the finger must land on the same button
             const again =
               list.children[Math.min(i, order().length - 1)]?.querySelectorAll('button')[at];
@@ -147,6 +146,10 @@ export function startOrder(root: HTMLElement, ring: (well: boolean) => void): vo
       show();
       done.focus();
     }, 1100);
+  });
+  onOrder(() => {
+    if (order().length) paid = false;
+    show();
   });
   onLanguage(() => {
     show();
