@@ -22,15 +22,19 @@ const LIFT = Math.tan((FOV * Math.PI) / 360);
 /** Fibres laid the way seeds sit in a sunflower: even, with no rows to give the machine away. */
 function yarn(count: number): InstancedBufferGeometry {
   const g = new InstancedBufferGeometry();
-  const [sides, rings] = [6, 16];
+  const [sides, rings, dome] = [count > 600 ? 13 : 11, 11, 2];
   const points: number[] = [];
   const index: number[] = [];
   // the cap: its middle, then the tube from the cut inwards, tighter steps near the cut
-  points.push(0, 0, 0);
+  points.push(0, -0.0024, 0);
+  // a cut fibre is not a pencil: its end is rounded off
+  for (let r = 1; r <= dome; r++)
+    for (let s = 0; s < sides; s++)
+      points.push(s / sides, -0.0024 * (1 - (r / (dome + 1)) ** 2), r / (dome + 1));
   for (let r = 0; r <= rings; r++)
-    for (let s = 0; s < sides; s++) points.push(s / sides, (r / rings) ** 1.8, r ? 1 : 0.92);
+    for (let s = 0; s < sides; s++) points.push(s / sides, (r / rings) ** 1.8, 1);
   for (let s = 0; s < sides; s++) index.push(0, 1 + s, 1 + ((s + 1) % sides));
-  for (let r = 0; r < rings; r++)
+  for (let r = 0; r < rings + dome; r++)
     for (let s = 0; s < sides; s++) {
       const [a, b] = [1 + r * sides + s, 1 + r * sides + ((s + 1) % sides)];
       index.push(a, a + sides, b, b, a + sides, b + sides);

@@ -58,6 +58,8 @@ interface Header {
   readonly relief: Relief;
   readonly L: number;
   readonly rise: number;
+  readonly lift?: readonly number[];
+  readonly hide?: Turning['hide'];
   readonly blocks: Readonly<Record<string, readonly [number, number, string]>>;
 }
 /** Parts whose pattern runs from 0 to 1 instead of metres: hide, printed label, woven tab. */
@@ -238,19 +240,92 @@ function patternOf(file: File): Pattern {
   };
 }
 
-export async function loadPack(url: string): Promise<Pack> {
-  const file = await unpack(url);
-  const { head, read } = file;
-  const pattern = patternOf(file);
-  first = { pattern, bare: bare(file), parent: read('parent') };
+/** What is sewn on: the numbers that do not change while a hem is being turned up. */
+function sewnOf(file: File): Omit<Pack['parts'], 'off' | 'normal'> {
+  const { read } = file;
   const kind = Uint8Array.from(read('pmat'));
   const m = kind.length;
+  return {
+    on: woven(file, 'ptri', 3, new Uint16Array(m * 4), 1, 4),
+    share: woven(file, 'pw', 2, new Uint16Array(m * 2)),
+    flat: woven(file, 'puv', 2, new Float32Array(m * 2), (i) =>
+      PICTURES.has(kind[i] ?? 0) ? 1 / 20000 : 4e-5,
+    ),
+    edge: Uint8Array.from(read('pedge')),
+    kind,
+    fade: woven(file, 'pfade', 3, new Uint8Array(m * 4), 1, 4),
+    index: summed(file, 'pidx'),
+  };
+}
+function threadOf(file: File): Pick<Pack['stitches'], 'count' | 'on' | 'share' | 'look'> {
+  const { read } = file;
   const smat = read('smat');
   const n = smat.length;
   const look = new Uint8Array(n * 4);
   const [slen, stone] = [read('slen'), read('stone')];
   for (let i = 0; i < n; i++) look.set([slen[i] ?? 0, stone[i] ?? 0, smat[i] ?? 0, 0], i * 4);
+  return {
+    count: n,
+    on: woven(file, 'stri', 3, new Uint16Array(n * 4), 1, 4),
+    share: woven(file, 'sw', 2, new Uint8Array(n * 4), 1, 4),
+    look,
+  };
+}
+/** Numbers x y z of moment after moment, a table for each. */
+function moments<T extends Int8Array | Int16Array>(
+  { read }: File,
+  name: string,
+  phases: number,
+  make: (n: number) => T,
+): readonly T[] {
+  const v = read(name);
+  const n = v.length / phases / 3;
+  return Array.from({ length: phases }, (_, p) => {
+    const out = make(n * 4);
+    for (let axis = 0; axis < 3; axis++)
+      for (let i = 0; i < n; i++) out[i * 4 + axis] = v[(p * 3 + axis) * n + i] ?? 0;
+    return out;
+  });
+}
+/** The hem of the straight pair being turned up, from let down to sewn, and what it stands in for. */
+export interface Turning {
+  /** How much higher the pair stands at each moment, metres. */
+  readonly lift: readonly number[];
+  /** Ranges of the pair's own parts and stitches that must not be drawn meanwhile: from, to. */
+  readonly hide: Readonly<Record<'pidx' | 'stitch', readonly (readonly [number, number])[]>>;
+  readonly parts: Omit<Pack['parts'], 'off' | 'normal'>;
+  readonly off: readonly Int16Array[];
+  readonly normal: readonly Int8Array[];
+  readonly stitches: Pick<Pack['stitches'], 'count' | 'on' | 'share' | 'look'>;
+  readonly at: readonly Int16Array[];
+  readonly along: readonly Int8Array[];
+  readonly up: readonly Int8Array[];
+}
+export async function loadTurning(url: string): Promise<Turning> {
+  const file = await unpack(url);
+  const { phases, lift = [], hide = { pidx: [], stitch: [] } } = file.head;
+  const [int16, int8] = [(n: number) => new Int16Array(n), (n: number) => new Int8Array(n)];
+  return {
+    lift,
+    hide,
+    parts: sewnOf(file),
+    off: moments(file, 'poff', phases, int16),
+    normal: moments(file, 'pn', phases, int8),
+    stitches: threadOf(file),
+    at: moments(file, 'soff', phases, int16),
+    along: moments(file, 'sdir', phases, int8),
+    up: moments(file, 'sn', phases, int8),
+  };
+}
 
+export async function loadPack(url: string): Promise<Pack> {
+  const file = await unpack(url);
+  const { head, read } = file;
+  const pattern = patternOf(file);
+  first = { pattern, bare: bare(file), parent: read('parent') };
+  const [parts, stitches] = [sewnOf(file), threadOf(file)];
+  const m = parts.kind.length;
+  const n = stitches.count;
   return {
     count: head.points,
     inseam: head.L,
@@ -260,26 +335,15 @@ export async function loadPack(url: string): Promise<Pack> {
     shape: tables(first.bare, pattern.corners),
     cloth: pattern,
     parts: {
-      on: woven(file, 'ptri', 3, new Uint16Array(m * 4), 1, 4),
-      share: woven(file, 'pw', 2, new Uint16Array(m * 2)),
+      ...parts,
       off: woven(file, 'poff', 3, new Int16Array(m * 4), 1, 4),
       normal: woven(file, 'pn', 3, new Int8Array(m * 4), 1, 4),
-      flat: woven(file, 'puv', 2, new Float32Array(m * 2), (i) =>
-        PICTURES.has(kind[i] ?? 0) ? 1 / 20000 : 4e-5,
-      ),
-      edge: Uint8Array.from(read('pedge')),
-      kind,
-      fade: woven(file, 'pfade', 3, new Uint8Array(m * 4), 1, 4),
-      index: summed(file, 'pidx'),
     },
     stitches: {
-      count: n,
-      on: woven(file, 'stri', 3, new Uint16Array(n * 4), 1, 4),
-      share: woven(file, 'sw', 2, new Uint8Array(n * 4), 1, 4),
+      ...stitches,
       off: woven(file, 'soff', 3, new Int16Array(n * 4), 1, 4),
       along: woven(file, 'sdir', 3, new Int8Array(n * 4), 1, 4),
       up: woven(file, 'sn', 3, new Int8Array(n * 4), 1, 4),
-      look,
     },
   };
 }

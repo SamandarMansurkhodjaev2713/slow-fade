@@ -123,6 +123,8 @@ export class World {
     uMilk: { value: 0 },
     /** Night, the lamp over the pavement nearest to the pair, and its light at arm's length. */
     uNight: { value: 0 },
+    /** Where along the street the lit workshop is. */
+    uWindow: { value: 0 },
     uLamp: { value: new Vector3(1.35, 2.9, 0) },
     uLampColor: { value: new Vector3() },
     /** Snow on the slabs, dry leaves on them, and how freshly the whole wall has been limed. */

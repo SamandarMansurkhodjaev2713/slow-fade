@@ -104,7 +104,7 @@ export class Journey {
   ): void {
     let slot: 0 | 1 = 0;
     this.texts.forEach((t, i) => {
-      const near = clamp(1.8 - Math.abs(at - i) * 4);
+      const near = clamp(1.75 - Math.abs(at - i) * 5.5);
       if (!t || !near || slot > 1) return;
       clean(slot, near, t);
       slot = 1;

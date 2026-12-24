@@ -108,7 +108,7 @@ ${t.walk.stops
     (
       s,
       i,
-    ) => `<article class="stop s${i}" data-at="m${s.months}"><div class="words${s.months === 18 ? ' tape' : ''}">
+    ) => `<article class="stop s${i}" data-at="m${s.months}"${s.months === 18 ? ' data-stay' : ''}><div class="words${s.months === 18 ? ' tape' : ''}">
 <p class="month"><b>${s.months}</b> ${t.walk.unit(s.months)}</p><h2>${s.title}</h2><p>${s.text}</p></div>${still(`m${s.months}`, '')}</article>`,
   )
   .join('')}

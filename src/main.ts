@@ -24,11 +24,22 @@ const page = html.dataset['page'];
 /** The scripts sit in assets/, one level under the root of the site, wherever that is served from. */
 const models = new URL(import.meta.env.DEV ? '/models/' : '../models/', import.meta.url).href;
 
-const drawable = (): boolean => {
+/**
+ * Asks the very canvas that will be drawn on: a second context, made only to see whether there can be
+ * one, costs a visible hitch at the worst moment.
+ */
+const drawable = (canvas: HTMLCanvasElement | null): boolean => {
   try {
     return (
-      Boolean(document.createElement('canvas').getContext('webgl2')) &&
-      'DecompressionStream' in window
+      'DecompressionStream' in window &&
+      (!canvas ||
+        canvas.getContext('webgl2', {
+          alpha: true,
+          antialias: false,
+          depth: true,
+          stencil: false,
+          powerPreference: 'high-performance',
+        }) !== null)
     );
   } catch {
     return false;
@@ -66,7 +77,7 @@ addEventListener(
 
 const main = document.querySelector<HTMLElement>('main');
 const canvas = document.querySelector<HTMLCanvasElement>('#world');
-const able = drawable();
+const able = drawable(canvas);
 if (!able) html.classList.add('flat');
 /** The words are on screen before the heavy part is even asked for. */
 const later = (fn: () => void | Promise<void>): void => {

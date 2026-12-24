@@ -182,3 +182,22 @@ test('three cuts are one pair, and a leg turns one into another', async ({ page 
   await expect(tape).toHaveAttribute('aria-valuetext', /56/);
   await expect(page.locator('.inside .go')).toHaveAttribute('href', './wide.html');
 });
+
+test('words stand wherever the page is thrown', async ({ page }) => {
+  const seen = errors(page);
+  await page.goto('');
+  await ready(page);
+  for (const place of ['label', 'm0', 'why', 'm6', 'cuts', 'm18', 'm24', 'm12']) {
+    await page.evaluate((name) => {
+      const stop = document.querySelector(`[data-at=${name}]`);
+      if (!stop) throw new Error(name);
+      const { top, height } = stop.getBoundingClientRect();
+      scrollTo({ top: top + scrollY + (height - innerHeight) / 2, behavior: 'instant' });
+    }, place);
+    const words = page.locator(`[data-at=${place}] .words`);
+    await expect(words).toHaveCSS('opacity', '1');
+    await expect(words).toBeInViewport({ ratio: 0.9 });
+    await expect(page.locator('.stop .words:not(.off)')).toHaveCount(1);
+  }
+  expect(seen).toEqual([]);
+});

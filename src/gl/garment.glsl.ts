@@ -70,8 +70,11 @@ void main() {
   send(vPos);
 }
 `;
+/** `uHem`: a hem that is being turned up lies between two moments of the turning. */
 export const PART_VERT = /* glsl */ `
 ${ON}
+uniform float uHem;
+in vec4 off2, normal2;
 in uvec4 on;
 in vec2 share, flat2;
 in vec4 off, normal, fade;
@@ -84,8 +87,8 @@ flat out int vKind;
 void main() {
   Floor f = floor_(on.xyz, share);
   mat3 m = mat3(f.t, f.b, f.n);
-  vPos = street(f.o + m * (off.xyz * 1e-5));
-  vNormal = turn(m * normal.xyz);
+  vPos = street(f.o + m * (mix(off.xyz, off2.xyz, uHem) * 1e-5));
+  vNormal = turn(m * mix(normal.xyz, normal2.xyz, uHem));
   vOpen = f.open; vFade = fade.xyz; vFlat = flat2; vEdge = edge; vKind = int(kind);
   send(vPos);
 }
@@ -94,7 +97,8 @@ void main() {
 export const STITCH_VERT = /* glsl */ `
 ${ON}
 in uvec4 on, look;
-in vec4 share, off, along, up;
+in vec4 share, off, along, up, off2, along2, up2;
+uniform float uHem;
 out vec3 vPos, vNormal;
 out vec2 vThread;
 out float vOpen, vTone, vDeep;
@@ -102,7 +106,7 @@ flat out int vKind;
 void main() {
   Floor f = floor_(on.xyz, share.xy);
   mat3 m = mat3(f.t, f.b, f.n);
-  vec3 t = normalize(m * along.xyz), n = m * up.xyz, s = normalize(cross(n, t)), u = cross(t, s);
+  vec3 t = normalize(m * mix(along.xyz, along2.xyz, uHem)), n = m * normalize(mix(up.xyz, up2.xyz, uHem)), s = normalize(cross(n, t)), u = cross(t, s);
   float len = float(look.x) / 4e4, x = position.x, a = position.y * 6.28318;
   float r = len < .0027 ? .00036 : .00052;
   float arch = pow(sin(3.14159 * clamp(x, .001, .999)), .6), thick = r * (.5 + .5 * arch);
@@ -111,7 +115,7 @@ void main() {
   float bite = step(sin(a), -.3);
   vDeep = 1. - bite;
   ring += bite * (s * sign(cos(a)) * 1.35 + u * .72);
-  vec3 p = f.o + m * (off.xyz * 1e-5) + t * (x - .5) * len + u * (arch - .82) * r * 1.5 + ring * thick;
+  vec3 p = f.o + m * (mix(off.xyz, off2.xyz, uHem) * 1e-5) + t * (x - .5) * len + u * (arch - .82) * r * 1.5 + ring * thick;
   vPos = street(p);
   vNormal = turn(ring);
   vThread = vec2(x, position.y);
@@ -320,8 +324,12 @@ void main() {
     fuzz = .2;
   } else {
     // pocket bags and the back of the label: plain white cotton
-    color = vec3(.55, .545, .52) * (.80 + .3 * grain(q * 120.).r);
-    open *= .55;
+    // unbleached, woven one over one, and darker where a hand and a belt have been
+    vec2 w = q / .0009;
+    float px = max(length(dFdx(w)), length(dFdy(w)));
+    float plain = .5 + .5 * sin(w.x * 3.14159) * sin(w.y * 3.14159);
+    color = vec3(.50, .485, .435) * (.80 + .3 * grain(q * 120.).r) * mix(1., .74 + .5 * plain, 1. - smoothstep(.4, 1.1, px)) * (.86 + .28 * grain(q * 9.).b) * (1. - .16 * years);
+    open *= .6;
   }
   N = normalize(N + U * tilt.x + W * tilt.y);
   vec3 lit = cotton(vPos, N, V, color, fuzz, sqrt(open)) * (.35 + .65 * open);

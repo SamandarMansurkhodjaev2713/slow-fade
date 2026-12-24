@@ -5,7 +5,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uNoise;
 uniform vec3 uSun, uSunColor, uSky, uBounce;
-uniform float uSeason, uStroll, uTime, uShade, uMilk, uNight;
+uniform float uSeason, uStroll, uTime, uShade, uMilk, uNight, uWindow;
 
 // where words stand on the wall (pixels: left, bottom, right, top): fresh lime, no shade, no signs
 uniform vec4 uCalm[2];

@@ -63,6 +63,10 @@
   /* the words are hung early, so they are already still when the camera arrives */
   padding: 50svh var(--edge) 0;
 }
+/* here the page waits until the hem is turned up */
+.s3 {
+  min-height: 290svh;
+}
 .words {
   position: sticky;
   top: 50svh;
@@ -240,6 +244,9 @@
     justify-content: flex-start;
     min-height: 170svh;
     padding: 0 0.9rem 26svh;
+  }
+  .s3 {
+    min-height: 260svh;
   }
   .cuts {
     min-height: 300svh;

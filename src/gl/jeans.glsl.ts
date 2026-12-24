@@ -40,6 +40,12 @@ vec3 cotton(vec3 pos, vec3 N, vec3 V, vec3 color, float fuzz, float open) {
   around *= open * open;
   // sun on the slabs in front comes back up from below: the side away from the sky is never black
   around += uSunColor * vec3(.120, .117, .112) * max(0., dot(N, vec3(.50, -.42, .76))) * (.25 + .75 * open) * smoothstep(1.6, .1, pos.y);
+  if (uNight > 0.) {
+    // at night the cloth keeps its blue; warm is only the side that is turned to the lit window
+    vec3 L = vec3(-1.15, 1.2, uWindow) - pos;
+    float d2 = dot(L, L);
+    around += vec3(1.5, .74, .25) * uNight * max(dot(N, L) / sqrt(d2) + .12, 0.) / (.35 + d2) * 1.5;
+  }
   float rim = pow(1. - clamp(dot(N, V), 0., 1.), 3.5) * fuzz;
   vec3 hair = (color * .6 + vec3(.035, .045, .07)) * rim;
   // starch: stiff new cloth has a dull sheen along the top of every fold

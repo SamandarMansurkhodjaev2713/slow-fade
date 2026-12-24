@@ -74,23 +74,26 @@ uniform mat4 uYarnAt;
 out vec3 vPos, vNormal;
 out vec4 vFibre;
 out float vAlong;
+out vec3 vEnd; // where on the cut end, and whether it is the end
 const float LONG = 9.;
 void main() {
   // position: x round the fibre, y along it from the cut, z 1 for the cap over the cut
   float s = position.y;
-  float loose = exp(-s * LONG * 1.6) * uYarn.z;
+  float loose = exp(-max(s, 0.) * LONG * 1.6) * uYarn.z;
   float r = fibre.x * (1. + loose * (.10 + .55 * fibre.w * fibre.x)) + step(.97, fibre.w) * .05 * sin(s * 31. + fibre.y * 5.);
   float angle = fibre.y + s * LONG * uYarn.x + sin(s * 7. + fibre.w * 6.28) * .05;
   float thick = fibre.z * position.z;
   float round = position.x * 6.28318;
   // cotton is a collapsed tube, not a round one
   vec2 ring = vec2(cos(round), sin(round) * (.62 + .3 * fibre.w));
-  float turn = fibre.w * 6.28 + s * 26.;
+  vEnd = vec3(cos(round), sin(round), 1.) * position.z;
+  vEnd.z = s <= 0. ? 1. : 0.;
+  float turn = fibre.w * 6.28 + max(s, 0.) * 26.;
   ring = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ring;
   float start = (fibre.w - .5) * .16 * (.4 + fibre.x);
   vec3 p = vec3(cos(angle) * r + ring.x * thick, sin(angle) * r + ring.y * thick, start - s * LONG);
   p.xy += vec2(sin(s * 2.2 + uYarn.y), cos(s * 1.7 + uYarn.y * .7)) * s * s * .9;
-  vec3 n = position.z > .5 && position.y > 0. ? vec3(ring, 0.) : vec3(ring * .55, 1.);
+  vec3 n = position.z > .5 && position.y > 0. ? vec3(ring, 0.) : normalize(vec3(ring * position.z * 1.1, 1.05 - position.z * .75));
   vec4 w = uYarnAt * vec4(p, 1.);
   vPos = w.xyz;
   vNormal = normalize(mat3(uYarnAt) * n);
@@ -103,6 +106,7 @@ export const YARN_FRAG = /* glsl */ `
 in vec3 vPos, vNormal;
 in vec4 vFibre;
 in float vAlong;
+in vec3 vEnd;
 out vec4 outColor;
 uniform float uDips, uDim, uRubbed;
 void main() {
@@ -115,6 +119,13 @@ void main() {
   dye *= 1. - rub * .9;
   vec3 white = vec3(.72, .72, .69) * (.86 + .2 * vFibre.w);
   vec3 color = mix(white, indigo(mix(.62, .04, dye * (1. - exp(-uDips * .22)) * 1.06)), dye);
+  // ripe cotton has a hollow in the middle, pressed to a slit, and its walls have grown ring by ring
+  vec2 e = vec2(vEnd.x, vEnd.y + .22 * vEnd.x * vEnd.x - .08) * (.9 + .3 * vFibre.w);
+  float slit = smoothstep(.13, .03, abs(e.y) + .10 * smoothstep(.25, .6, abs(e.x))) * vEnd.z;
+  float ringed = sin(length(e) * 34. + vFibre.y * 7.) * .5 + .5;
+  vec4 lint = grain(vEnd.xy * .22 + vFibre.w * 3.7);
+  color *= 1. - .62 * slit - vEnd.z * (.07 * ringed + .16 * (lint.r - .45));
+  N = normalize(N + vEnd.z * vec3((lint.gb - .5) * .5, 0.));
   float end = exp(-max(vAlong, 0.) * 5.);
   float gap = smoothstep(-.4, .75, dot(N, V));
   float open = mix(smoothstep(.55, 1., vFibre.x), .82, end) * (.35 + .65 * gap);

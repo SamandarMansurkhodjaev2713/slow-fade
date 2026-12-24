@@ -43,12 +43,21 @@ vec4 leaf(vec2 p, float turn) {
   return vec4(max(smoothstep(.0012, -.0004, d) * step(abs(t), 1.), stem), rib, p.y / .0125, d);
 }
 
+// openings in the wall, metres: from the middle of the thing, up from the slabs
+vec4 opening(float slot) {
+  return slot < .5 ? vec4(-.46, .05, .46, 2.07) : slot < 1.5 ? vec4(-.54, .57, .54, 2.02) : vec4(-.56, .43, .56, 2.03);
+}
+float inside(vec2 p, vec4 r, float soft) {
+  vec2 a = smoothstep(vec2(-soft), vec2(soft), p - r.xy), b = smoothstep(vec2(-soft), vec2(soft), r.zw - p);
+  return a.x * a.y * b.x * b.y;
+}
+
 void main() {
   vec3 V = normalize(cameraPosition - vPos);
   float along = vPos.z - uStroll;
   float far = length(cameraPosition - vPos);
   vec3 color, N;
-  float open = 1., glow = 0., still = uPart < 1.5 ? calm(texture(uNoise, vec2(along * .55, vPos.y * 1.5) + vPos.x * .4, 0.)) : 0.;
+  float open = 1., glow = 0., sunk = 1., still = uPart < 1.5 ? calm(texture(uNoise, vec2(along * .55, vPos.y * 1.5) + vPos.x * .4, 0.)) : 0.;
   if (uPart < .5) {
     // wall: brushed lime over old plaster, dirt splashed up from the pavement
     vec2 q = vec2(along, vPos.y);
@@ -104,23 +113,49 @@ void main() {
       vec2 m = vec2((.5 - fract(way)) * GAP / 1.4 + .5, vPos.y / 2.1);
       if (who >= 0. && who < 4. && all(greaterThan(m, vec2(0))) && all(lessThan(m, vec2(1)))) {
         float slot = who > 2.5 ? 4. : who;
+        // what stands in the opening stands a hand's length back: the eye meets the side of the wall first
+        const float DEEP = .15;
+        vec2 p = vec2((m.x - .5) * 1.4, vPos.y);
+        vec4 hole = opening(slot);
+        float reveal = 0.;
+        if (slot < 3. && inside(p, hole, .001) > .5) {
+          vec2 way_ = vec2(V.z, -V.y) / max(V.x, .05), toSun = vec2(-uSun.z, uSun.y) / max(uSun.x, .05);
+          vec2 room = (mix(hole.xy, hole.zw, step(0., way_)) - p) / (way_ + vec2(1e-5));
+          float deep = min(DEEP, min(room.x, room.y));
+          p += way_ * deep;
+          if (deep < DEEP) {
+            reveal = 1.;
+            N = room.x < room.y ? vec3(0, 0, sign(way_.x)) : vec3(0, -sign(way_.y), 0);
+          }
+          sunk = inside(p + toSun * deep, hole, .004 + deep * .05);
+          // corners hold less sky
+          vec2 near = min(p - hole.xy, hole.zw - p);
+          open *= mix(1., (.42 + .58 * smoothstep(.0, .22, near.x)) * (.36 + .64 * smoothstep(.0, .34, hole.w - p.y)), deep / DEEP);
+        }
         vec2 dx = dFdx(m) * vec2(.2, 1.), dy = dFdy(m) * vec2(.2, 1.);
         float k = exp2(uBlur * .8);
-        vec4 t = textureGrad(uThings, vec2((m.x + slot) * .2, m.y), dx * k, dy * k);
+        vec2 m2 = vec2(p.x / 1.4 + .5, p.y / 2.1);
+        vec4 t = textureGrad(uThings, vec2((m2.x + slot) * .2, m2.y), dx * k, dy * k);
         float on = t.a * (1. - still);
         vec3 paint = pow(t.rgb / max(t.a, .01), vec3(2.2));
+        paint = mix(vec3(luma(paint)), paint, .74);
+        // the sides are the same lime, greyer where hands and rain get at it
+        paint = mix(paint, vec3(.60, .62, .65) * (.8 + .25 * brush.g), reveal);
         color = mix(color, paint * (.82 + .34 * fine.g), on);
-        N.zy *= 1. - on * .7;
+        if (reveal < .5) N.zy *= 1. - on * .7;
         if (slot == 2. && uNight > 0.) {
-          vec4 n = textureGrad(uThings, vec2((m.x + 3.) * .2, m.y), dx * k, dy * k);
-          color = mix(color, pow(n.rgb / max(n.a, .01), vec3(2.2)), n.a * uNight * (1. - still));
-          glow = n.a * uNight * (1. - still) * smoothstep(.10, .5, n.r / max(n.a, .01));
+          vec4 n = textureGrad(uThings, vec2((m2.x + 3.) * .2, m2.y), dx * k, dy * k);
+          vec3 lamp = pow(n.rgb / max(n.a, .01), vec3(2.2));
+          float lit_ = n.a * uNight * (1. - still);
+          // its light lies along the sides of the opening
+          color = mix(color, mix(lamp, vec3(.62, .36, .15), reveal), lit_);
+          glow = lit_ * mix(smoothstep(.10, .5, n.r / max(n.a, .01)), .34, reveal);
         }
       }
     }
     float splash = smoothstep(.42, 0., vPos.y + (big.a - .5) * .3 + (fine.r - .5) * .12);
     color *= 1. - splash * .38 * (1. - still);
-    open = .62 + .38 * smoothstep(0., .5, vPos.y);
+    open *= .62 + .38 * smoothstep(0., .5, vPos.y);
     // every wall ends somewhere: a joint each six metres gives the eye a pace
     float joint = abs(fract(along / 6.4) - .5) * 6.4 + (fine.g - .5) * .003;
     color *= 1. - .55 * smoothstep(.012, .004, joint) * (1. - still);
@@ -208,7 +243,7 @@ void main() {
   N = normalize(N);
   float direct = max(dot(N, uSun), 0.);
   if (uPart > 1.5) direct = 0.;
-  if (direct > 0.) direct *= mix(shaded(vPos, N) * leaves(vPos), 1., still);
+  if (direct > 0.) direct *= mix(shaded(vPos, vec3(1, 0, 0) * step(uPart, .5) + N * step(.5, uPart)) * leaves(vPos) * sunk, 1., still);
   // the pair keeps the sky off the ground right under it
   float under = uPart > .5 && uPart < 1.5 ? 1. - .5 * exp(-dot(vPos.xz - uStand.xz, vPos.xz - uStand.xz) * 7.) : 1.;
   if (uPart > .5 && uPart < 1.5) {

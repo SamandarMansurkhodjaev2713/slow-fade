@@ -21,6 +21,8 @@ export function season(months: number, ground: Vector3): number {
 
 /** Turns the pair, the sun and the camera from one set-up to the next. */
 export class Director {
+  /** How high the lens takes the pair to stand. */
+  rise = 0;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
 
@@ -30,7 +32,10 @@ export class Director {
   ) {}
 
   held(hold: Hold, out: Vector3): Vector3 {
-    return isSpot(hold) ? this.pair.where(hold, out) : this.pair.place(out.set(...hold.at));
+    const at = isSpot(hold) ? this.pair.where(hold, out) : this.pair.place(out.set(...hold.at));
+    // a pair with its hem let down stands higher: the lens does not nod when the hem is turned up
+    at.y += this.rise - this.world.uniforms.uStand.value.y;
+    return at;
   }
   /** Low and from the side: noon would iron the folds flat. */
   sun(from: Shot, to: Shot, t: number): void {

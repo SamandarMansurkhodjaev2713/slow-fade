@@ -156,28 +156,53 @@ export function things(scale: number): CanvasTexture {
     s.addColorStop(1, 'rgb(6 8 14 / 0)');
     box(x, y, bw, bh, s);
   };
-  /** Paint that has been out for years: it is gone in long flakes along the grain. */
-  const worn = (
+  const wave = (n: number): number => {
+    const [i, f] = [Math.floor(n), n - Math.floor(n)];
+    const k = f * f * (3 - 2 * f);
+    return noise(i) * (1 - k) + noise(i + 1) * k;
+  };
+  /** Paint goes first where a board is thin: along its edge, more and more towards the ground. */
+  const edge = (
     x: number,
     y: number,
-    bw: number,
     bh: number,
+    into: number,
     bare: string,
-    n: number,
     seed: number,
   ): void => {
-    for (let i = 0; i < n; i++) {
+    g.fillStyle = bare;
+    g.beginPath();
+    g.lineTo(x, -y);
+    for (let s = 0; s <= bh; s += 0.005) {
+      const up = s / bh;
+      const n =
+        0.62 * wave(seed + s * 7) + 0.26 * wave(seed * 1.7 + s * 38) + 0.12 * wave(seed + s * 140);
+      g.lineTo(x + into * Math.max(0, n - 0.42 - 0.2 * up) * (0.085 - 0.045 * up), -y - s);
+    }
+    g.lineTo(x, -y - bh);
+    g.fill();
+  };
+  /** And where hands have been: thickest in the middle, single specks round it. */
+  const touched = (
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+    bare: string,
+    seed: number,
+  ): void => {
+    g.fillStyle = bare;
+    for (let i = 0; i < 150; i++) {
       const [a, b, c] = [noise(seed + i), noise(seed + i + 0.31), noise(seed + i + 0.67)];
-      g.globalAlpha = 0.25 + 0.6 * c;
-      g.fillStyle = bare;
+      const [r, turn] = [a ** 0.8, b * 6.283];
+      const [cx, cy] = [x + Math.cos(turn) * r * rx, -y + Math.sin(turn) * r * ry];
+      const size = (1 - r) ** 1.6 * (0.3 + c) * 0.021 + 0.0012;
+      g.globalAlpha = 0.45 + 0.5 * c;
       g.beginPath();
-      // ends are drawn out to a point: paint lets go along the grain, not in squares
-      const [cx, cy] = [x + a * bw, -y - b ** 1.9 * bh];
-      const [wide, long] = [0.0015 + 0.005 * c * c, 0.008 + 0.05 * noise(i + seed * 3)];
-      for (let k = 0; k < 10; k++) {
-        const turn = (k / 10) * Math.PI * 2;
-        const rough = 0.65 + 0.7 * noise(i * 11 + k);
-        g.lineTo(cx + Math.cos(turn) * wide * rough, cy + Math.sin(turn) * long * rough);
+      for (let k = 0; k < 12; k++) {
+        const t = (k / 12) * 6.283;
+        const rough = 0.4 + noise(i * 11.3 + k * 1.7);
+        g.lineTo(cx + Math.cos(t) * size * 0.62 * rough, cy + Math.sin(t) * size * 1.7 * rough);
       }
       g.fill();
     }
@@ -194,13 +219,16 @@ export function things(scale: number): CanvasTexture {
     box(x, 0.06, 0.143, 1.98, blue);
     box(x + 0.139, 0.06, 0.006, 1.98, '#0d1424');
     box(x, 0.06, 0.004, 1.98, '#5b75a3');
-    worn(x, 0.06, 0.135, 1.6, '#8d8578', 60, i * 77 + 3);
+    edge(x + 0.003, 0.06, 1.96, 1, '#8d8578', i * 7.3 + 3);
+    edge(x + 0.139, 0.06, 1.96, -1, '#857d71', i * 5.9 + 40);
   }
   for (const y of [0.36, 1.62]) {
     box(-0.44, y, 0.56, 0.055, '#1b1f28');
     box(-0.44, y + 0.045, 0.56, 0.008, '#59606e');
     for (let i = 0; i < 4; i++) box(-0.4 + i * 0.15, y + 0.02, 0.018, 0.018, '#6f7684');
   }
+  touched(0.31, 0.98, 0.12, 0.24, '#8d8578', 11);
+  touched(-0.02, 0.12, 0.42, 0.07, '#857d71', 210);
   box(0.3, 0.96, 0.05, 0.15, '#7a4423');
   box(0.305, 1.02, 0.115, 0.022, '#c98a5a');
   box(-0.12, 1.02, 0.24, 0.05, '#15181f');
@@ -225,9 +253,11 @@ export function things(scale: number): CanvasTexture {
       s.addColorStop(1, '#180b05');
       box(x + 0.06, y, 0.405, 0.05, s);
     }
-    worn(x + 0.02, 0.6, 0.48, 1.2, '#b9a58d', 110, side * 31 + 50);
+    edge(x + 0.005, 0.58, 1.43, 1, '#a8977f', side * 9.1 + 60);
+    edge(x + 0.52, 0.58, 1.43, -1, '#a8977f', side * 6.7 + 90);
     for (const y of [0.78, 1.7]) box(side < 0 ? x : x + 0.4, y, 0.125, 0.04, '#1a1c22');
   }
+  touched(0, 1.2, 0.09, 0.2, '#a8977f', 330);
   box(-0.06, 1.2, 0.12, 0.022, '#23262e');
   soft(-0.54, 1.5, 1.08, 0.52, 0.5);
 
@@ -344,6 +374,8 @@ export function things(scale: number): CanvasTexture {
     box(-0.085, y, 0.17, 0.045, '#59616c');
     box(-0.085, y + 0.036, 0.17, 0.009, '#b7bfc9');
   }
-  worn(-0.05, 0.12, 0.09, 1.7, '#7a4a2c', 70, 9);
+  // rust starts under the collars
+  touched(0, 0.5, 0.05, 0.11, '#7a4a2c', 420);
+  touched(0.01, 1.51, 0.045, 0.09, '#7a4a2c', 610);
   return texture(canvas);
 }

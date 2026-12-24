@@ -33,7 +33,7 @@ import {
   STITCH_VERT,
 } from './garment.glsl';
 import { COTTON, WEAR } from './jeans.glsl';
-import { ACROSS, type Pack, type Shape } from './pack';
+import { ACROSS, type Pack, type Shape, type Turning } from './pack';
 import type { Order } from './pack.worker';
 import { hide } from './print';
 import { idle } from './stage';
@@ -45,6 +45,7 @@ export const KNEE: Spot = [1, 0.12, -0.32];
 export type Spot = readonly [piece: number, x: number, y: number];
 
 const FLAT = new Vector3();
+const NONE = new Int8Array(4);
 /** The pair of the first day stands with its back to you, like the other one next to it. */
 const TWIN = (-118 * Math.PI) / 180;
 
@@ -101,6 +102,7 @@ export class Garment {
     uYoke: { value: new Vector4() },
     uMirror: { value: [1, 1, 1, 1, 1, 1] },
     uRise: { value: 0.2 },
+    uHem: { value: 0 },
     uHide: { value: null as Texture | null },
   };
   private pack: Pack | null = null;
@@ -219,6 +221,173 @@ export class Garment {
     return this.shapes.get(name)?.sheets ?? [];
   }
 
+  /** Parts of the pair, without the places they are at. */
+  private partsOf(parts: Turning['parts']): BufferGeometry {
+    const p = new BufferGeometry();
+    p.setAttribute('on', names(parts.on, 4));
+    p.setAttribute('share', measures(parts.share, 2));
+    p.setAttribute('flat2', new BufferAttribute(parts.flat, 2));
+    p.setAttribute('edge', measures(parts.edge, 1));
+    p.setAttribute('kind', names(parts.kind, 1));
+    p.setAttribute('fade', measures(parts.fade, 4));
+    p.setIndex(new BufferAttribute(parts.index, 1));
+    return p;
+  }
+  /** One stitch: a short round thread that comes up out of the cloth and goes back into it. */
+  private stitched(stitches: Turning['stitches']): InstancedBufferGeometry {
+    const [rings, sides] = this.fine ? [5, 6] : [3, 5];
+    const at: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i < rings; i++)
+      for (let k = 0; k < sides; k++) at.push(i / (rings - 1), k / sides, 0);
+    for (let i = 0; i < rings - 1; i++)
+      for (let k = 0; k < sides; k++) {
+        const [a, b] = [i * sides + k, i * sides + ((k + 1) % sides)];
+        index.push(a, b, a + sides, b, b + sides, a + sides);
+      }
+    const s = new InstancedBufferGeometry();
+    s.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    s.setIndex(index);
+    s.setAttribute('on', names(stitches.on, 4, true));
+    s.setAttribute('share', measures(stitches.share, 4, true));
+    s.setAttribute('look', names(stitches.look, 4, true));
+    s.instanceCount = stitches.count;
+    return s;
+  }
+
+  private own: {
+    readonly parts: BufferGeometry;
+    readonly stitches: InstancedBufferGeometry;
+    readonly index: Uint16Array;
+  } | null = null;
+  private turning: {
+    readonly lift: readonly number[];
+    readonly meshes: readonly Mesh[];
+    /** For every stretch between two moments: parts, stitches. */
+    readonly ways: readonly (readonly [BufferGeometry, InstancedBufferGeometry])[];
+    readonly full: readonly [number, number];
+    readonly bare: readonly [number, number];
+  } | null = null;
+  /** Can the hem be let down? */
+  get turns(): boolean {
+    return this.turning !== null;
+  }
+  /** Brings the hem as it is turned up, moment after moment. Without this file it was always turned up. */
+  async hem(): Promise<void> {
+    const { own, world } = this;
+    if (!own) return;
+    const t = await this.ask<Turning>({ url: this.file('cuff'), turning: true });
+    // what does not move is on the graphics card once, however many moments there are
+    const [parts, threads] = [this.partsOf(t.parts), this.stitched(t.stitches)];
+    const places = t.off.map((off, k) => ({
+      parts: {
+        off: new BufferAttribute(off, 4),
+        normal: measures(t.normal[k] ?? NONE, 4),
+      },
+      threads: {
+        off: new InstancedBufferAttribute(t.at[k] ?? NONE, 4),
+        along: measures(t.along[k] ?? NONE, 4, true),
+        up: measures(t.up[k] ?? NONE, 4, true),
+      },
+    }));
+    const between = <T extends BufferGeometry>(
+      still: T,
+      way: T,
+      from: Readonly<Record<string, BufferAttribute>>,
+      to: Readonly<Record<string, BufferAttribute>>,
+    ): T => {
+      way.setIndex(still.getIndex());
+      for (const [name, a] of Object.entries(still.attributes)) way.setAttribute(name, a);
+      for (const [name, a] of Object.entries(from)) way.setAttribute(name, a);
+      for (const [name, a] of Object.entries(to)) way.setAttribute(`${name}2`, a);
+      return way;
+    };
+    const ways = places.slice(1).flatMap((to, i) => {
+      const from = places[i];
+      if (!from) return [];
+      const thread = new InstancedBufferGeometry();
+      thread.instanceCount = threads.instanceCount;
+      return [
+        [
+          between(parts, new BufferGeometry(), from.parts, to.parts),
+          between(threads, thread, from.threads, to.threads),
+        ] as const,
+      ];
+    });
+    const [first] = ways;
+    if (!first) return;
+    const frag = (last: string): string[] => [COMMON, DENIM, LIGHT, WEAR, COTTON, last];
+    const meshes = [
+      new Mesh(first[0], world.material(PART_VERT, frag(PART_FRAG), this.uniforms)),
+      new Mesh(first[1], world.material(STITCH_VERT, frag(STITCH_FRAG), this.uniforms)),
+      new Mesh(first[0], world.material(PART_VERT, [SHADOW_FRAG], this.uniforms)),
+    ];
+    for (const mesh of meshes) {
+      mesh.frustumCulled = false;
+      mesh.renderOrder = -1;
+      await idle();
+      world.warm(mesh, world.camera);
+      mesh.visible = false;
+    }
+    // what the hem was sewn from goes to the end of every list, so that it can be left out
+    const order = (count: number, away: readonly (readonly [number, number])[]): number[] => {
+      const gone = (i: number): boolean => away.some(([a, b]) => i >= a && i < b);
+      const all = Array.from({ length: count }, (_, i) => i);
+      return [...all.filter((i) => !gone(i)), ...all.filter(gone)];
+    };
+    const index = own.parts.getIndex();
+    const pieces = order(own.index.length, t.hide.pidx);
+    const seams = order(own.stitches.instanceCount, t.hide.stitch);
+    const size = (list: readonly (readonly [number, number])[]): number =>
+      list.reduce((n, [a, b]) => n + b - a, 0);
+    await idle();
+    if (index) {
+      index.array.set(pieces.map((i) => own.index[i] ?? 0));
+      index.needsUpdate = true;
+    }
+    // two names may stand for one list
+    for (const a of new Set(Object.values(own.stitches.attributes))) {
+      if (!(a instanceof InstancedBufferAttribute)) continue;
+      const old = a.array.slice();
+      seams.forEach((from, to) => {
+        for (let e = 0; e < a.itemSize; e++)
+          a.array[to * a.itemSize + e] = old[from * a.itemSize + e] ?? 0;
+      });
+      a.needsUpdate = true;
+    }
+    const full = [pieces.length, seams.length] as const;
+    this.turning = {
+      lift: t.lift,
+      meshes,
+      ways,
+      full,
+      bare: [full[0] - size(t.hide.pidx), full[1] - size(t.hide.stitch)],
+    };
+    const [part, thread, cast] = meshes;
+    if (part && thread) this.group.add(part, thread);
+    if (cast) world.shadowScene.add(cast);
+  }
+  /** How far the hem is turned up: 0 hangs down, 1 sewn. Says how much higher the pair has to stand. */
+  turnUp(share: number): number {
+    const { turning, own } = this;
+    if (!turning || !own) return 0;
+    const on = share < 1;
+    for (const m of turning.meshes) m.visible = on;
+    const [parts, threads] = on ? turning.bare : turning.full;
+    own.parts.setDrawRange(0, parts);
+    own.stitches.instanceCount = threads;
+    if (!on) return 0;
+    const f = share * turning.ways.length;
+    const i = Math.min(turning.ways.length - 1, Math.floor(f));
+    const way = turning.ways[i];
+    const [part, thread, cast] = turning.meshes;
+    if (!way || !part || !thread || !cast) return 0;
+    part.geometry = cast.geometry = way[0];
+    thread.geometry = way[1];
+    this.uniforms.uHem.value = f - i;
+    return mix(turning.lift[i] ?? 0, turning.lift[i + 1] ?? 0, f - i);
+  }
+
   private sew(pack: Pack, picture: ImageBitmap): void {
     const u = this.uniforms;
     const { count, cloth, parts, stitches, relief } = pack;
@@ -246,38 +415,20 @@ export class Garment {
     g.setAttribute('flat2', new BufferAttribute(cloth.flat, 2));
     g.setIndex(new BufferAttribute(cloth.index, 1));
 
-    const p = new BufferGeometry();
-    p.setAttribute('on', names(parts.on, 4));
-    p.setAttribute('share', measures(parts.share, 2));
+    const p = this.partsOf(parts);
     p.setAttribute('off', new BufferAttribute(parts.off, 4));
     p.setAttribute('normal', measures(parts.normal, 4));
-    p.setAttribute('flat2', new BufferAttribute(parts.flat, 2));
-    p.setAttribute('edge', measures(parts.edge, 1));
-    p.setAttribute('kind', names(parts.kind, 1));
-    p.setAttribute('fade', measures(parts.fade, 4));
-    p.setIndex(new BufferAttribute(parts.index, 1));
-
-    // one stitch: a short round thread that comes up out of the cloth and goes back into it
-    const [rings, sides] = this.fine ? [5, 6] : [3, 5];
-    const at: number[] = [];
-    const index: number[] = [];
-    for (let i = 0; i < rings; i++)
-      for (let k = 0; k < sides; k++) at.push(i / (rings - 1), k / sides, 0);
-    for (let i = 0; i < rings - 1; i++)
-      for (let k = 0; k < sides; k++) {
-        const [a, b] = [i * sides + k, i * sides + ((k + 1) % sides)];
-        index.push(a, b, a + sides, b, b + sides, a + sides);
-      }
-    const s = new InstancedBufferGeometry();
-    s.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-    s.setIndex(index);
-    s.setAttribute('on', names(stitches.on, 4, true));
-    s.setAttribute('share', measures(stitches.share, 4, true));
+    const s = this.stitched(stitches);
     s.setAttribute('off', new InstancedBufferAttribute(stitches.off, 4));
     s.setAttribute('along', measures(stitches.along, 4, true));
     s.setAttribute('up', measures(stitches.up, 4, true));
-    s.setAttribute('look', names(stitches.look, 4, true));
-    s.instanceCount = stitches.count;
+    // between its two moments nothing of the pair itself moves
+    for (const [geometry, moving] of [
+      [p, ['off', 'normal']],
+      [s, ['off', 'along', 'up']],
+    ] as const)
+      for (const name of moving) geometry.setAttribute(`${name}2`, geometry.getAttribute(name));
+    this.own = { parts: p, stitches: s, index: parts.index.slice() };
 
     const make = (geometry: BufferGeometry, vert: string, frag: string): Mesh => {
       const mesh = new Mesh(
@@ -499,6 +650,7 @@ export class Garment {
       uStep.value,
       (uStepA.value?.id ?? 0) + uStepMix.value,
       double.visible ? fresh.uStand.value.z : 99,
+      this.world.uniforms.uStand.value.y,
     ];
   }
   /** Materials, for whoever prepares shaders ahead of time. */

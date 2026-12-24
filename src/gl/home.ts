@@ -38,7 +38,7 @@ const THREAD = 0.00021;
 const LENS = [0.0098, 0.0066] as const;
 
 const DAY = new Vector3(0.27, 0.335, 0.46);
-const DARK = new Vector3(0.03, 0.05, 0.115);
+const DARK = new Vector3(0.036, 0.062, 0.14);
 
 export const startHome = (canvas: HTMLCanvasElement, models: string, events: HomeEvents): Home =>
   new Home(canvas, models, events);
@@ -179,6 +179,8 @@ export class Home implements Scenery {
     }
     await idle();
     await this.pair.learn().catch(() => undefined);
+    await idle();
+    await this.pair.hem().catch(() => undefined);
     marks.watch(() => {
       clearTimeout(this.sewing);
       this.sewing = window.setTimeout(() => this.embroider(), 900);
@@ -371,14 +373,16 @@ export class Home implements Scenery {
     const half = this.depth(f);
     const cloth = Math.abs(f) < 0.5 && half < LENS[0];
     const street = !cloth || half > LENS[1];
+    // never all the way: the last fibres are still there when the shade of the pair comes through
     u.uMilk.value =
-      f > 0 ? (f < 0.5 ? smooth(span(f, 0.32, 0.47)) : 1 - smooth(span(f, 0.5, 0.68))) : 0;
-    let airy = false;
+      f > 0 ? 0.84 * (f < 0.5 ? smooth(span(f, 0.4, 0.5)) : 1 - smooth(span(f, 0.5, 0.66))) : 0;
+    let [airy, turning] = [false, false];
     if (street) {
       const [from, to, k] = this.between(t, why);
       this.age(from, to, k, t, why);
       for (const c of u.uCalm.value) c.set(-9e4, -9e4, -9e4, -9e4);
-      journey.patches(t, this.clean);
+      // on a phone the words bring their own cloth: the wall keeps its shade
+      if (!this.tall) journey.patches(t, this.clean);
       world.sheet.visible = flat;
       pair.group.visible = !flat;
       this.label.mesh.visible = !flat && t > journey.index('cuts') + 0.02;
@@ -390,6 +394,7 @@ export class Home implements Scenery {
       u.uWoven.value = 1 - smooth(span(first, 0.3, 0.55));
       u.uRoll.value = rolled;
       const walk = this.step(t, why);
+      turning = this.turn(t, rolled, dt);
       this.meet(t, why);
       if (!flat) this.dress(f, 1 - rolled);
       if (t < 1) this.pullBack(first);
@@ -428,6 +433,7 @@ export class Home implements Scenery {
     return (
       weaving ||
       sewing ||
+      turning ||
       this.dirty > 0 ||
       this.place !== target ||
       this.rush > 0.01 ||
@@ -467,6 +473,27 @@ export class Home implements Scenery {
     pair.step(round, walking);
     return walking;
   }
+  /**
+   * A year and a half the pair walks with its hem let down. At eighteen months it stops, and while the
+   * page goes by the hem is turned up, in two folds.
+   */
+  private turn(t: number, rolled: number, dt: number): boolean {
+    const { pair, journey, stage, director } = this;
+    const at = journey.index('m18');
+    const unseen = t < 0.05 || t > at + 0.6;
+    // it is let down for the first time only while nobody is looking
+    if (!this.loose && pair.turns && !stage.calm && unseen) this.loose = true;
+    const to = this.loose && t < at + 0.6 ? span(journey.through('m18', this.y), 0.16, 0.84) : 1;
+    this.cuff = unseen || !this.loose ? to : follow(this.cuff, to, 7, dt);
+    if (Math.abs(to - this.cuff) < 0.0008) this.cuff = to;
+    const lift = pair.turnUp(this.cuff);
+    stage.world.uniforms.uStand.value.y = lift * rolled;
+    // the lens stands between the two heights, and is down again before the next number
+    director.rise = this.loose ? 0.02 * rolled * (1 - smooth(span(t, at, at + 1))) : 0;
+    return this.cuff !== to;
+  }
+  private loose = false;
+  private cuff = 1;
   /** Which two set-ups the page is between, and how far. The thread has no street behind it. */
   private between(t: number, why: number): readonly [Place, Place, number] {
     const names = this.journey.names as readonly Place[];
@@ -658,12 +685,13 @@ export class Home implements Scenery {
     const off = u.uStroll.value + 0.8;
     const z = off - Math.round(off / GAP) * GAP;
     u.uLamp.value.set(1.35, 2.9, z);
-    u.uLampColor.value.set(0.98, 0.66, 0.36);
+    u.uLampColor.value.set(0.92, 0.7, 0.46);
+    u.uWindow.value = u.uStroll.value + 2.5 * GAP;
     const near = 1 - smooth(span(Math.abs(z), 0.75, GAP / 2));
     const way = this.aim.set(1.35, 2.35, z).normalize();
     u.uSun.value.lerp(way, night).normalize();
     const c = u.uSunColor.value;
-    c.set(mix(c.x, 1.75 * near, night), mix(c.y, 1.2 * near, night), mix(c.z, 0.7 * near, night));
+    c.set(mix(c.x, 1.14 * near, night), mix(c.y, 1.2 * near, night), mix(c.z, 1.32 * near, night));
   }
 
   /**

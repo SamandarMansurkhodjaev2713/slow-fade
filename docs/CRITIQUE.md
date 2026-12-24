@@ -70,3 +70,29 @@ was sent back and what came of it.
 | Motion: two years went by and the pair stood still                                      | From number to number it takes four steps along the wall. The scroll walks it, and walks it back                                                                       |
 | Quality: Back pressed while labels were turning left the page in the wrong language     | The address is looked at once more when they have settled                                                                                                              |
 | Quality: marks rubbed in the last half second before leaving were lost                  | They are written down when the page is hidden                                                                                                                          |
+
+## Round 7: the story, scene by scene
+
+| Role               | Seen                                                     | Done                                                                                                       |
+| ------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Creative direction | Two years were a row of close-ups                        | One walk: past a door, shutters, a workshop where somebody still sews at night                             |
+| Motion             | Thrown from place to place, the page stood without words | Words go by the scroll alone; the camera cuts to the last stretch of the way and catches up                |
+| WebGL              | A step was worked out on coarse cloth, and folds slid    | Sixteen moments simulated on the pair itself                                                               |
+| Photography        | Every frame had the same daylight                        | One truly dark place, one truly white one, and the lens goes from one to the other through a single thread |
+| Interface          | Three cuts were three screens to scroll past             | One pair whose hem is pulled by hand, with a tailor's tape under it                                        |
+| Product            | Nothing showed what two years do                         | The worn pair stops next to itself on day one                                                              |
+| Perception         | On a phone the ticket covered what it was about          | The pair is whole above it, and two of the tickets are a heading only                                      |
+| Writing            | Three sentences where the picture had said it already    | A heading and one or two sentences                                                                         |
+| Sound              | Four steps, and silence                                  | A sole on stone for every step, only with sound switched on                                                |
+| Front end          | The last form was gone at the very end of the page       | It goes up with the page, over the footer                                                                  |
+| Accessibility      | Pulling a hem needs a mouse                              | The same tape is a slider for arrow keys, and says centimetres aloud                                       |
+
+## Round 8: what still gave it away
+
+| Seen                                                             | Done                                                                                                       |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Going through the thread left two empty white screens            | The fibres stay until the wall is there, and the shade of the pair already lies on that wall               |
+| Night turned blue cloth brown                                    | Moonlight on the cloth, warm only on the side of the lit window                                            |
+| Door and window were stickers                                    | They stand a hand's length back in the wall: sides, a sill, and the shade the opening throws into itself   |
+| Paint came off in even dashes                                    | Along the edges of the boards, low down, and round the handle                                              |
+| "Turn the hem up", said the ticket, and it was turned up already | For a year and a half the hem hangs down. At eighteen months it is turned up in two folds while you scroll |
