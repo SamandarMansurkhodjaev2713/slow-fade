@@ -188,20 +188,20 @@ export const loadShape = async (url: string): Promise<Shape> =>
  * At full stride both hems of an empty pair hang in the air: there are no shoes to fill the gap. The
  * hips come down a little further than on a body, and the walk gets its weight back.
  */
-function settled(steps: Bare): Bare {
+function settled(steps: Bare, share: number): Bare {
   const { points, open, worn } = steps;
   const moment = (points.length / open.length) * (worn.length / 2);
   for (let base = 0; base < points.length; base += moment) {
     let low = Infinity;
     for (let i = base + 1; i < base + moment; i += 3) low = Math.min(low, points[i] ?? 0);
-    const down = Math.max(0, low - 0.0022) * 0.62;
+    const down = Math.max(0, low - 0.0022) * share;
     for (let i = base + 1; i < base + moment; i += 3) points[i] = (points[i] ?? 0) - down;
   }
   return steps;
 }
-/** The moments of a walk, one round of two steps. */
-export const loadWalk = async (url: string): Promise<Shape> =>
-  first ? tables(settled(bare(await unpack(url))), first.pattern.corners) : [];
+/** The moments of a walk, one round of two steps, or of sitting down. A seated pair lets its hems down to the slabs. */
+export const loadWalk = async (url: string, share: number): Promise<Shape> =>
+  first ? tables(settled(bare(await unpack(url)), share), first.pattern.corners) : [];
 /** Rows of a table become columns: x x x y y y z z z to xyz xyz xyz. */
 function woven<T extends { [i: number]: number }>(
   { read }: File,

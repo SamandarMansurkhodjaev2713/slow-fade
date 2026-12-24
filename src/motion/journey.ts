@@ -7,6 +7,7 @@ export class Journey {
   private stays: number[] = [];
   private high = innerHeight;
   private said = 0;
+  private thrown = false;
   private readonly places: HTMLElement[];
   readonly names: readonly string[];
 
@@ -76,13 +77,14 @@ export class Journey {
   speak(y: number): void {
     const at = this.at(y);
     // after a throw they are simply there: no time is spent on coming in
-    if (Math.abs(at - this.said) > 0.5) document.documentElement.classList.add('thrown');
-    else if (at !== this.said) document.documentElement.classList.remove('thrown');
+    const thrown = at === this.said ? this.thrown : Math.abs(at - this.said) > 0.5;
+    if (thrown !== this.thrown) document.documentElement.classList.toggle('thrown', thrown);
+    this.thrown = thrown;
     this.said = at;
     this.texts.forEach((t, i) => {
       if (!t) return;
       // a line is either there or not: half-seen words are only noise
-      const on = Math.abs(at - i) < (t.on ? 0.17 : 0.15);
+      const on = Math.abs(at - i) < 0.16;
       if (on === t.on) return;
       t.on = on;
       t.el.classList.toggle('off', !on);
@@ -102,7 +104,7 @@ export class Journey {
   ): boolean {
     let slot: 0 | 1 | 2 = 0;
     let wet = false;
-    const thrown = document.documentElement.classList.contains('thrown');
+    const { thrown } = this;
     for (const t of this.texts) {
       if (!t) continue;
       const to = t.on ? 1 : 0;
@@ -118,10 +120,10 @@ export class Journey {
   index(name: string): number {
     return this.names.indexOf(name);
   }
-  /** How much of a place has gone by, 0 to 1. */
-  through(name: string, y: number): number {
+  /** How much of a place has gone by, 0 to 1. `beside`: screens on either side that belong to it. */
+  through(name: string, y: number, beside = 0.2): number {
     const i = this.index(name);
-    const stay = (this.stays[i] ?? 0) + this.high * 0.2;
+    const stay = (this.stays[i] ?? 0) + this.high * beside;
     return clamp((y - (this.tops[i] ?? 0)) / (2 * stay) + 0.5);
   }
   /** `hold` is the share of the way spent standing at each end. */

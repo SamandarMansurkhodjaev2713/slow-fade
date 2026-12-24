@@ -10,7 +10,7 @@ import { Director, season } from './director';
 import { Label } from './label';
 import { Garment, KNEE, worn } from './garment';
 import { Signs, things, Words } from './print';
-import { type Place, SEAT, type Shot, TALL, WIDE } from './shots';
+import { LAP, type Place, type Shot, TALL, WIDE } from './shots';
 import { idle, scaleOf, type Scenery, Stage } from './stage';
 
 const HERO_FOV = 27;
@@ -29,8 +29,11 @@ export interface HomeEvents {
 }
 /** Rounds of two steps between two numbers: as far as they stand from each other on the wall. */
 const ROUNDS = 3;
+/** How much nearer to the wall it stands when there is something to sit on. */
+const BACK = 0.42;
 const GAP = ROUNDS * Garment.STRIDE;
 /** Half a picture at the bottom of the dive, metres: one thread fills it. */
+const UPRIGHT = new Vector3(0, 1, 0);
 const DEEP = 0.00042;
 /** Half a thread. */
 const THREAD = 0.00021;
@@ -159,6 +162,7 @@ export class Home implements Scenery {
       () => world.warm(this.label.mesh, camera),
       () => world.warmShadow(),
       ...world.street.map((part) => () => world.warm(part, camera)),
+      () => world.warm(world.ledge, camera),
       () => world.warm(this.bench.sheet, this.bench.camera),
       () => world.warm(this.bench.yarn, this.bench.camera),
     ];
@@ -173,14 +177,18 @@ export class Home implements Scenery {
     this.known = this.place > 0.05 ? 0 : 1;
     this.html.classList.add('ready');
     this.stir();
-    for (const name of ['taper', 'wide'] as const) {
+    // in the order they are met on the way down
+    const { pair: denim } = this;
+    for (const lesson of [
+      () => denim.learn(),
+      () => denim.hem(),
+      () => denim.rest(),
+      () => denim.cut('taper'),
+      () => denim.cut('wide'),
+    ]) {
       await idle();
-      await this.pair.cut(name).catch(() => undefined);
+      await lesson().catch(() => undefined);
     }
-    await idle();
-    await this.pair.learn().catch(() => undefined);
-    await idle();
-    await this.pair.hem().catch(() => undefined);
     marks.watch(() => {
       clearTimeout(this.sewing);
       this.sewing = window.setTimeout(() => this.embroider(), 900);
@@ -375,7 +383,7 @@ export class Home implements Scenery {
     const street = !cloth || half > LENS[1];
     // never all the way: the last fibres are still there when the shade of the pair comes through
     u.uMilk.value =
-      f > 0 ? 0.84 * (f < 0.5 ? smooth(span(f, 0.4, 0.5)) : 1 - smooth(span(f, 0.5, 0.58))) : 0;
+      f > 0 ? 0.84 * (f < 0.5 ? smooth(span(f, 0.4, 0.5)) : (1 - span(f, 0.5, 0.55)) ** 2) : 0;
     let [airy, turning, painting] = [false, false, false];
     if (street) {
       const [from, to, k] = this.between(t, why);
@@ -395,6 +403,8 @@ export class Home implements Scenery {
       u.uRoll.value = rolled;
       const walk = this.step(t, why);
       turning = this.turn(t, rolled, dt);
+      const settling = this.rest(t, why, dt);
+      turning ||= settling;
       this.meet(t, why);
       if (!flat) this.dress(f, 1 - rolled);
       if (t < 1) this.pullBack(first);
@@ -483,7 +493,8 @@ export class Home implements Scenery {
     const at = journey.index('m18');
     const unseen = t < 0.05 || t > at + 0.6;
     // it is let down for the first time only while nobody is looking
-    if (!this.loose && pair.turns && !stage.calm && unseen) this.loose = true;
+    const near = [journey.index('m6'), journey.index('m12')].some((i) => Math.abs(t - i) < 0.04);
+    if (!this.loose && pair.turns && !stage.calm && (unseen || near)) this.loose = true;
     const to = this.loose && t < at + 0.6 ? span(journey.through('m18', this.y), 0.16, 0.84) : 1;
     this.cuff = unseen || !this.loose ? to : follow(this.cuff, to, 7, dt);
     if (Math.abs(to - this.cuff) < 0.0008) this.cuff = to;
@@ -492,6 +503,36 @@ export class Home implements Scenery {
     // the lens stands between the two heights, and is down again before the next number
     director.rise = this.loose ? 0.02 * rolled * (1 - smooth(span(t, at, at + 1))) : 0;
     return this.cuff !== to;
+  }
+  /**
+   * At the last number there is a stone to sit on. The pair steps up to it, and while the page goes by
+   * it sits down: the cloth folds at the hip and at the knee, always in the same places.
+   */
+  private rest(t: number, why: number, dt: number): boolean {
+    const { pair, journey, stage } = this;
+    const { uStand, uLedge, uSat, uTurn, uYaw } = { ...stage.world.uniforms, ...pair.uniforms };
+    const at = why - 1;
+    const unseen = t < at - (this.strolls ? 1.4 : 0.5) || t > why;
+    if (!this.seats && pair.sits && unseen) this.seats = true;
+    const there = this.seats && !unseen;
+    uLedge.value.set(there ? 1 : 0, this.strolls ? uStand.value.z + this.ahead(why) : 0);
+    stage.world.ledge.visible = there;
+    uStand.value.x = there ? -BACK * smooth(span(t, at - 0.72, at - 0.08)) : 0;
+    const to = there && t > at - 0.04 ? span(journey.through('m24', this.y), 0.12, 0.7) : 0;
+    this.sat = unseen || stage.calm ? to : follow(this.sat, to, 6, dt);
+    if (Math.abs(to - this.sat) < 0.0008) this.sat = to;
+    pair.sit(this.sat);
+    // under the thighs, a hand behind the edge of the stone
+    pair.place(uSat.value.set(0, 0, -0.35));
+    uSat.value.y = smooth(span(this.sat, 0.55, 1));
+    uTurn.value = uYaw.value;
+    return this.sat !== to;
+  }
+  private seats = false;
+  private sat = 0;
+  /** Metres to the last number along the street. */
+  private ahead(why: number): number {
+    return this.stage.world.uniforms.uStroll.value + (why - 2) * GAP;
   }
   private loose = false;
   private cuff = 1;
@@ -521,8 +562,9 @@ export class Home implements Scenery {
   private meet(t: number, why: number): void {
     const { pair, tall, strolls } = this;
     const { world } = this.stage;
-    const [x, stop] = tall ? [-0.22, 0.4] : [0, 0.56];
-    const z = strolls ? stop + world.uniforms.uStroll.value + (why - 2) * GAP : stop;
+    // on this side of the stone, clear of the one that sits down on it
+    const [x, stop] = tall ? [-0.4, 0.5] : [-0.4, 0.74];
+    const z = strolls ? stop + this.ahead(why) : stop;
     const near =
       t < why - 0.02 &&
       t > 1.5 &&
@@ -605,11 +647,16 @@ export class Home implements Scenery {
     const tan = Math.tan((from.fov * Math.PI) / 360);
     const turn = smooth(span(f, -0.96, -0.62));
     const hold = director.held(from.hold, this.held);
-    hold.lerp(director.held(SEAT, this.aim), turn);
-    const n = pair.facing(SEAT, this.aim);
+    hold.lerp(director.held(LAP, this.aim), turn);
+    const n = pair.facing(LAP, this.aim);
     const angle = (Math.atan2(n.x, n.z) * 180) / Math.PI;
     const rise = (Math.asin(clamp(n.y, -1, 1)) * 180) / Math.PI;
-    director.stand(hold, mix(from.angle, angle, turn), mix(from.rise, rise, turn), half / tan);
+    // the warp stands upright under the lens, as it does on the workbench that takes over from here
+    const up = pair
+      .along(LAP, this.aim)
+      .lerp(UPRIGHT, 1 - turn)
+      .normalize();
+    director.stand(hold, mix(from.angle, angle, turn), mix(from.rise, rise, turn), half / tan, up);
     director.lens(from.fov, from.shift[0] * (1 - turn), from.shift[1] * (1 - turn), half / tan);
     this.stage.world.uniforms.uBlur.value = mix(from.blur, 1.5, turn);
   }
@@ -621,7 +668,11 @@ export class Home implements Scenery {
     const { bench, tall } = this;
     const b = bench.uniforms;
     bench.frame(half);
-    b.uWorn.value = this.pair.wornAt(SEAT);
+    // each rub takes a little paint: while it is being read about, the skin of the thread goes white
+    const read = this.journey.through('why', this.y, 0.75);
+    this.rubbed = this.stage.calm ? read : follow(this.rubbed, read, 5, dt);
+    b.uRubbed.value = 0.85 * smooth(span(this.rubbed, 0.45, 1));
+    b.uWorn.value = this.pair.wornAt(LAP);
     b.uOver.value =
       f < 0 ? 1 - smooth(span(Math.log(half), Math.log(LENS[1]), Math.log(LENS[0]))) : 1;
     b.uQuiet.value = 1 - 0.965 * smooth(span(f, -0.44, -0.2));
@@ -634,14 +685,15 @@ export class Home implements Scenery {
     bench.hang(
       (tall ? 0.05 : 0.46) * aside,
       (tall ? 0.36 : 0.02) * aside,
-      size * (tall ? 0.78 : 1.12),
+      size * (tall ? 0.78 : 1.12) * mix(0.94, 1.12, this.rubbed),
       -0.22 * aside,
       (tall ? -0.4 : -0.62) * aside,
-      this.drift * 0.12,
+      this.drift * 0.12 + this.rubbed * 0.5,
     );
     this.stage.world.uniforms.uDim.value = 1;
   }
   private drift = 0;
+  private rubbed = 0;
   private night = 0;
   /** The size is on the label, so a new size means a new label. */
   relabel(): void {
@@ -653,7 +705,9 @@ export class Home implements Scenery {
     const u = this.stage.world.uniforms;
     const [a, b] = [this.shots[from].months, this.shots[to].months];
     const months = mix(a, b, k);
-    u.uYears.value = worn(months);
+    // the last half year comes out while it sits: where the cloth folds
+    const held = this.seats && b === 24 && t < why ? mix(3 * k, 0, this.sat) : 0;
+    u.uYears.value = worn(months - held);
     u.uSigns.value = this.signs.get(t > why ? -1 : b);
     u.uSigns2.value = this.signs.get(t > why ? -1 : a);
     u.uSignMix.value = 1 - smooth(span(k, 0.15, 0.85));

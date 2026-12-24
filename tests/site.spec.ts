@@ -201,3 +201,41 @@ test('words stand wherever the page is thrown', async ({ page }) => {
   }
   expect(seen).toEqual([]);
 });
+
+test('going down and going up, the same words stand at the same height of the page', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('');
+  await ready(page);
+  const read = (shares: readonly number[]): Promise<string[]> =>
+    page.evaluate(async (list) => {
+      const seen: string[] = [];
+      for (const share of list) {
+        const way = document.documentElement.scrollHeight - innerHeight;
+        scrollTo({ top: way * share, behavior: 'instant' });
+        await new Promise((done) => setTimeout(done, 300));
+        const words = [...document.querySelectorAll<HTMLElement>('.stop')].filter((stop) => {
+          const el = stop.querySelector('.words');
+          return el && Number(getComputedStyle(el).opacity) > 0.95;
+        });
+        seen.push(words.map((stop) => stop.dataset['at']).join());
+      }
+      return seen;
+    }, shares);
+  const shares = Array.from({ length: 51 }, (_, i) => i / 50);
+  const down = await read(shares);
+  const up = await read([...shares].reverse());
+  expect(up.reverse()).toEqual(down);
+  // every place is met on the way, one at a time
+  expect([...new Set(down)].filter(Boolean)).toEqual([
+    'm0',
+    'm6',
+    'm12',
+    'm18',
+    'm24',
+    'why',
+    'cuts',
+    'label',
+  ]);
+});

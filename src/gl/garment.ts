@@ -47,6 +47,7 @@ export type Spot = readonly [piece: number, x: number, y: number];
 const FLAT = new Vector3();
 const NONE = new Int8Array(4);
 /** The pair of the first day stands with its back to you, like the other one next to it. */
+const ALONG = new Vector3();
 const TWIN = (-118 * Math.PI) / 180;
 
 /** The first months take the most dye: how far a pair has faded after so many of them. */
@@ -189,28 +190,58 @@ export class Garment {
 
   /** Teaches the pair to walk. Without this file it stands. */
   async learn(): Promise<void> {
-    const tables = await this.ask<Shape>({ url: this.file('walk'), walk: true });
-    if (!tables.length || tables[0]?.length !== this.pack?.shape[0]?.length) return;
-    const sheets = tables.map(sheetOf);
-    for (const sheet of sheets) {
-      await idle();
-      this.world.renderer.initTexture(sheet);
-    }
-    this.steps = { tables, sheets };
+    this.steps = await this.moves('walk', 0.62);
   }
   /** round: how many times both legs have gone forward. share: how much of it is walk and how much is standing. */
   step(round: number, share: number): void {
     const u = this.uniforms;
     u.uStep.value = this.steps ? share : 0;
     if (!this.steps || share <= 0) return;
-    const { sheets } = this.steps;
-    const f = (((round % 1) + 1) % 1) * sheets.length;
-    const a = Math.floor(f) % sheets.length;
-    const b = (a + 1) % sheets.length;
+    const many = this.steps.sheets.length;
+    const f = (((round % 1) + 1) % 1) * many;
+    const a = Math.floor(f) % many;
+    this.between(this.steps, a, (a + 1) % many, f - Math.floor(f));
+  }
+  private seat: Fitted | null = null;
+  /** The pair as it sits, for whoever asks where a place on it is. */
+  private sitting = false;
+  get sits(): boolean {
+    return this.seat !== null;
+  }
+  /** Teaches it to sit down. */
+  async rest(): Promise<void> {
+    this.seat = await this.moves('sit', 0.9);
+  }
+  /** 0 stands, 1 sits. The feet stay where they are. */
+  sit(share: number): void {
+    // it got up: without a walk nobody else would put it back on its feet
+    if (this.sitting && share <= 0 && this.now === this.seat) this.uniforms.uStep.value = 0;
+    this.sitting = this.seat !== null && share > 0;
+    if (!this.seat || !this.sitting) return;
+    const last = this.seat.tables.length - 1;
+    const f = Math.min(1, share) * last;
+    const a = Math.min(last - 1, Math.floor(f));
+    this.uniforms.uStep.value = 1;
+    this.between(this.seat, a, a + 1, f - a);
+  }
+  private now: Fitted | null = null;
+  private between(moves: Fitted, a: number, b: number, mix_: number): void {
+    const u = this.uniforms;
+    this.now = moves;
     this.pair_ = [a, b];
-    u.uStepA.value = sheets[a] ?? null;
-    u.uStepB.value = sheets[b] ?? null;
-    u.uStepMix.value = f - Math.floor(f);
+    u.uStepA.value = moves.sheets[a] ?? null;
+    u.uStepB.value = moves.sheets[b] ?? null;
+    u.uStepMix.value = mix_;
+  }
+  private async moves(name: string, settled: number): Promise<Fitted | null> {
+    const tables = await this.ask<Shape>({ url: this.file(name), walk: settled });
+    if (!tables.length || tables[0]?.length !== this.pack?.shape[0]?.length) return null;
+    const sheets = tables.map(sheetOf);
+    for (const sheet of sheets) {
+      await idle();
+      this.world.renderer.initTexture(sheet);
+    }
+    return { tables, sheets };
   }
   private fit(name: Cut, tables: Shape): void {
     for (const old of this.sheets(name)) old.dispose();
@@ -515,11 +546,18 @@ export class Garment {
   }
   private sewn = -1;
 
+  /** Which way the warp runs at a place on the pattern, towards the waist. */
+  along([piece, x, y]: Spot, out: Vector3): Vector3 {
+    this.where([piece, x, y + 0.012], out);
+    return out.sub(this.where([piece, x, y - 0.012], ALONG)).normalize();
+  }
   /** Which way the cloth looks at a place on the pattern, as the pair stands now. */
   facing(spot: Spot, out: Vector3): Vector3 {
     const k = this.find(spot) * 4 + this.one.length / 2;
     const [c, s] = [Math.cos(this.uniforms.uYaw.value), Math.sin(this.uniforms.uYaw.value)];
-    const [x = 0, y = 0, z = 0] = this.one.subarray(k, k + 3);
+    if (this.sitting) this.moment(k, out);
+    else out.fromArray(this.one, k);
+    const { x, y, z } = out;
     return out.set(x * c + z * s, y, -x * s + z * c).normalize();
   }
   /** What the hand has touched: leg, share of the way round it, share of the way down. Null beside the pair. */
@@ -595,21 +633,23 @@ export class Garment {
     return best;
   }
   /** Where a place on the pattern is on the standing pair, turned and put on the street: a lens does not bob with the knee. */
-  where(spot: Spot, out: Vector3, walking = false): Vector3 {
+  /** Three numbers of a table between the two moments of a step, or of sitting down. */
+  private moment(k: number, out: Vector3): Vector3 {
+    const [a = 0, b = 0] = this.pair_;
+    const [one, two] = [this.now?.tables[a], this.now?.tables[b]];
+    const at = (axis: number): number =>
+      mix(one?.[k + axis] ?? 0, two?.[k + axis] ?? 0, this.uniforms.uStepMix.value);
+    return out.set(at(0), at(1), at(2));
+  }
+  where(spot: Spot, out: Vector3, walking = this.sitting): Vector3 {
     const k = this.find(spot) * 4;
-    const { uMorph, uFlat, uSheet, uStep, uStepMix } = this.uniforms;
+    const { uMorph, uFlat, uSheet, uStep } = this.uniforms;
     const at = (axis: number): number =>
       mix(this.one[k + axis] ?? 0, this.two[k + axis] ?? 0, uMorph.value);
     const [x = 0, y = 0, pull = 0] = this.knee.subarray(k, k + 3);
     out.set(at(0), at(1), at(2));
     out.lerp(FLAT.set(x, y, 0).add(uSheet.value), pull * uFlat.value);
-    if (walking && this.steps && uStep.value > 0) {
-      const [a = 0, b = 0] = this.pair_;
-      const [one, two] = [this.steps.tables[a], this.steps.tables[b]];
-      const foot = (axis: number): number =>
-        mix(one?.[k + axis] ?? 0, two?.[k + axis] ?? 0, uStepMix.value);
-      out.lerp(FLAT.set(foot(0), foot(1), foot(2)), uStep.value);
-    }
+    if (walking && this.now && uStep.value > 0) out.lerp(this.moment(k, FLAT), uStep.value);
     return this.place(out);
   }
   /** From the pair's own measures to the street. */

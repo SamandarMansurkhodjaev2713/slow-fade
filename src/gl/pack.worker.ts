@@ -4,8 +4,8 @@ export interface Order {
   readonly url: string;
   /** Only the points and the wear of another cut. */
   readonly shape?: boolean;
-  /** The moments of a walk. */
-  readonly walk?: boolean;
+  /** The moments of a walk, and how much of the gap under the hems is taken out of them. */
+  readonly walk?: number;
   /** The turning up of the hem. */
   readonly turning?: boolean;
 }
@@ -23,7 +23,7 @@ onmessage = async (e: MessageEvent<Order>): Promise<void> => {
     const answer = await (turning
       ? loadTurning(url)
       : walk
-        ? loadWalk(url)
+        ? loadWalk(url, walk)
         : shape
           ? loadShape(url)
           : loadPack(url));

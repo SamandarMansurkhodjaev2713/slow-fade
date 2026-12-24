@@ -7,6 +7,7 @@ import type { World } from './world';
 const RAD = Math.PI / 180;
 const log = (a: number, b: number, t: number): number => Math.exp(mix(Math.log(a), Math.log(b), t));
 
+const UP = new Vector3(0, 1, 0);
 const BODY: Hold = { at: [0, 0.5, 0] };
 
 const isSpot = (hold: Hold): hold is Spot => Array.isArray(hold);
@@ -87,9 +88,10 @@ export class Director {
     this.world.uniforms.uBlur.value = mix(mix(from.blur, to.blur, k), 0.3, walk);
     this.world.uniforms.uShade.value = mix(0.3, 1, smooth(span(r, 0.8, 2.2)));
   }
-  /** Looks at a point from an angle, a height and a distance. */
-  stand(at: Vector3, angle: number, rise: number, r: number): void {
+  /** Looks at a point from an angle, a height and a distance. `up` is what stands upright in the picture. */
+  stand(at: Vector3, angle: number, rise: number, r: number, up = UP): void {
     const { camera } = this.world;
+    camera.up.copy(up);
     const [y, p] = [angle * RAD, rise * RAD];
     camera.position.set(
       // the wall is a metre from the pair, and the lens may not pass through it

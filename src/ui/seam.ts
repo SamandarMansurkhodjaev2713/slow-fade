@@ -93,15 +93,24 @@ export class Seam {
     button?.setAttribute('aria-expanded', String(open));
     if (open && !dialog.open) {
       dialog.showModal();
-      this.measure();
-      dialog.querySelector<HTMLElement>('nav a')?.focus({ preventScroll: true });
+      // the browser lays the lining out in this frame, the thread is cut in the next one
+      this.fresh = true;
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.at = open ? 1 : 0;
     this.last = performance.now();
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(this.run);
   }
+  private fresh = false;
   private readonly run = (now: number): void => {
+    if (this.fresh) {
+      this.fresh = false;
+      this.measure();
+      this.dialog?.querySelector<HTMLElement>('nav a')?.focus({ preventScroll: true });
+      this.last = now;
+      this.frame = requestAnimationFrame(this.run);
+      return;
+    }
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     const was = this.at;

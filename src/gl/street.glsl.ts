@@ -1,3 +1,5 @@
+import { LEDGE_SHADE } from './ledge.glsl';
+
 /** The street: a limewashed wall with one red line, slabs, a road, and houses in the shade across it. */
 export const STREET_VERT = /* glsl */ `
 out vec3 vPos;
@@ -19,6 +21,7 @@ uniform vec3 uLamp, uLampColor; // the street lamp nearest to the pair
 uniform vec3 uGround; // snow, dry leaves, and lime: how much of the wall has been painted this morning
 uniform sampler2D uThings;
 
+${LEDGE_SHADE}
 const float WALL = -1.15, CURB = 1.7;
 const float GAP = 3.6; // from one number to the next: six steps, and one street lamp
 
@@ -170,12 +173,13 @@ void main() {
       vec2 id = floor(g), f = (fract(g) - .5) * vec2(.62, .9);
       float tone = texture(uNoise, id * .173).r;
       vec2 d = vec2(.31, .45) - abs(f);
-      float gap = min(d.x, d.y) + (fine.r - .5) * .004;
-      float soft = max(fwidth(g.y) * .6, .004);
+      float soft = max(max(fwidth(q.x), fwidth(q.y)) * .8, .004);
+      float gap = min(d.x, d.y) + (fine.r - .5) * .004 * min(1., .004 / soft);
       // corners are knocked off some slabs, and far away the joints melt into the grey
       float chip = length(max(vec2(.030) - d, 0.)) * step(.55, texture(uNoise, id * .291 + sign(f) * .17).b);
-      gap -= max(0., chip - .012) * 1.4;
-      float joint = (1. - smoothstep(.003, .003 + soft, gap)) * smoothstep(.34, .06, fwidth(g.y));
+      gap -= max(0., chip - .012) * 1.4 * min(1., .008 / soft);
+      // thinner than a pixel, a joint is a grey line and not a row of black dots
+      float joint = (1. - smoothstep(.003, .003 + soft, gap)) * min(1., .011 / (.003 + soft)) * smoothstep(.34, .06, fwidth(q.y) * 1.1);
       color = vec3(.330, .345, .370) * (.72 + .5 * tone) * (.80 + .4 * big.g) * (.86 + .28 * grit.r);
       N.xz += (vec2(tone, texture(uNoise, id * .173 + .4).g) - .5) * .05 + (fine.xy - .5) * .16 * exp(-far * .2) + (grit.xy - .5) * .22 * exp(-far * .5);
       N.x += (d.x < d.y ? sign(f.x) : 0.) * smoothstep(.012, .0, gap) * .4;
@@ -254,6 +258,11 @@ void main() {
   if (uPart > .5 && uPart < 1.5) {
     vec2 a = vPos.xz - uFeet2.xy, b = vPos.xz - uFeet2.zw;
     under *= (1. - .72 * exp(-dot(a, a) * 170.)) * (1. - .72 * exp(-dot(b, b) * 170.)) * (1. - .34 * exp(-dot(a, a) * 20.)) * (1. - .34 * exp(-dot(b, b) * 20.));
+  }
+  if (uPart < 1.5) {
+    vec2 stone = ledge(vPos);
+    direct *= stone.x;
+    open *= stone.y;
   }
   // a white morning wall: the shade of the pair is cut out of it, sharp at the feet
   under *= 1. - .52 * uGround.z * (1. - smoothstep(.0, .55, direct)) * step(uPart, 1.5);

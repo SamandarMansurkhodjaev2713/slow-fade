@@ -38,6 +38,7 @@ import {
 import { BODY_H, BODY_W, CLOSE, marks } from '../state/marks';
 import { COMMON, DENIM, LIGHT } from './denim.glsl';
 import { COTTON, WEAR } from './jeans.glsl';
+import { ledge } from './ledge';
 import { SHEET_FRAG, SHEET_VERT } from './sheet.glsl';
 import { STREET_FRAG, STREET_VERT } from './street.glsl';
 
@@ -130,6 +131,11 @@ export class World {
     /** Snow on the slabs, dry leaves on them, and how freshly the whole wall has been limed. */
     uGround: { value: new Vector3(0, 0, 0) },
     uThings: { value: null as Texture | null },
+    /** The stone at the last number: whether it is there, and where along the street. */
+    uLedge: { value: new Vector2() },
+    /** Where on it somebody sits: across, how heavily, along; and which way they look. */
+    uSat: { value: new Vector3() },
+    uTurn: { value: 0 },
     uFeet2: { value: new Vector4(99, 99, 99, 99) },
     uShadow: { value: null as Texture | null },
     uShadowMatrix: { value: new Matrix4() },
@@ -157,6 +163,8 @@ export class World {
   };
   readonly sheet: Mesh;
   readonly street: Mesh[];
+  /** Low stone in front of the wall, to sit on. */
+  readonly ledge: Mesh;
   /** What throws a shadow. The pair puts itself here. */
   readonly shadowScene = new Scene();
   readonly shadow: WebGLRenderTarget;
@@ -204,7 +212,8 @@ export class World {
     this.sheet.frustumCulled = false;
     this.scene.add(this.sheet);
     this.street = this.buildStreet();
-    this.scene.add(...this.street);
+    this.ledge = ledge(this);
+    this.scene.add(...this.street, this.ledge);
   }
 
   private grain(): Promise<void> {

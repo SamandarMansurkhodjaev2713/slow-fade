@@ -16,6 +16,7 @@ an end uses one curve, `cubic-bezier(.2, .7, .1, 1)`.
 | Rivet pressed                           | 0.13 s                         | copper is hit once and stays                                               |
 | Camera between places                   | follows the scroll             | lag of about a tenth of a second                                           |
 | From month to month                     | six steps, taken by the scroll | time is walked off along one wall; up the page the pair walks back         |
+| Sitting down                            | taken by the scroll            | shows where the folds are that wear first                                  |
 | Down into a thread and out of the white | taken by the scroll            | from a street to a fifth of a millimetre in one move, evenly in proportion |
 | A leg under the hand                    | follows, settles in 0.5 s      | the cut is a width, and the hand decides on it                             |
 | Header on a phone                       | 0.28 s                         | tucked in on the way down, out again on the way up                         |

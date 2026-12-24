@@ -99,6 +99,7 @@ ${ON}
 in uvec4 on, look;
 in vec4 share, off, along, up, off2, along2, up2;
 uniform float uHem;
+uniform vec3 cameraPosition;
 out vec3 vPos, vNormal;
 out vec2 vThread;
 out float vOpen, vTone, vDeep;
@@ -121,6 +122,9 @@ void main() {
   vThread = vec2(x, position.y);
   vOpen = f.open; vTone = float(look.y) / 127.; vKind = int(look.z);
   send(vPos);
+  // on the far side of the cloth: nobody sees it, and it may not look over the edge of the waistband
+  // asked once for the whole stitch, or its triangles would be torn apart
+  if (dot(turn(n), normalize(cameraPosition - turn(f.o) - uStand)) < -.3) gl_Position = vec4(2., 2., 2., 1.);
 }
 `;
 export const SHADOW_FRAG = /* glsl */ `

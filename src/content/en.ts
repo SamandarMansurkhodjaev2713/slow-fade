@@ -40,7 +40,7 @@ export const en = {
   walk: {
     title: 'Two years on foot',
     unit: (n: number): string => (n === 1 ? 'month' : 'months'),
-    alt: 'One pair of jeans by a white wall: whole on the first day, then the knees, the pocket, the turned-up hem and the back. As you scroll, two years of wear appear on the denim.',
+    alt: 'One pair of jeans by a white wall: whole on the first day, then the knees, the pocket and the turned-up hem. At twenty-four months the pair sits down on a stone next to one just as new. As you scroll, two years of wear appear on the denim.',
     stops: [
       {
         months: 0,
@@ -65,13 +65,13 @@ export const en = {
       {
         months: 24,
         title: 'Nobody else has this pair',
-        text: 'On the left, the same pair on day one. The rest is how you sit and where you went.',
+        text: 'On the left, the same pair on day one. You sat the creases at the hip and the knee in yourself.',
       },
     ],
   },
   cuts: {
     title: 'Three cuts',
-    pull: 'Pull the leg sideways',
+    pull: 'Pull the leg',
     hem: (n: number): string => `hem ${n} cm`,
     names: { straight: 'Straight', taper: 'Taper', wide: 'Wide' },
     texts: {
@@ -79,7 +79,7 @@ export const en = {
       taper: 'High rise and an easy top, then it closes in below the knee.',
       wide: 'Falls straight from the hip. Heavy cloth hangs best like this.',
     },
-    from: (p: number): string => `from €${p}`,
+    from: (p: number): string => `from\u00a0€${p}`,
     look: { straight: 'Try Straight', taper: 'Try Taper', wide: 'Try Wide' },
     alts: {
       straight: 'Straight raw jeans standing by a white wall, seen from the front',

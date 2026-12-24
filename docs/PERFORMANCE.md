@@ -22,7 +22,7 @@ slowed down four times; it is not a real phone.
 | ---------------------------------------------------- | ------- | ------ |
 | Page, styles and the script that makes it usable     | 29 KB   | 29 KB  |
 | Drawing code, asked for once the words are on screen | 179 KB  | 179 KB |
-| The pair, two more cuts, a walk, a hem turned up     | 3.5 MB  | 1.0 MB |
+| The pair, two cuts, a walk, a hem, sitting down      | 4.3 MB  | 1.1 MB |
 
 ## What keeps it smooth
 

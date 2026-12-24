@@ -27,4 +27,13 @@ export function bindSize(root: ParentNode, changed: () => void): void {
       changed();
     });
   }
+  // on a phone the row slides: the chosen size is in the middle of it, not cut in half at its edge
+  const row = inputs[0]?.closest<HTMLElement>('.sizes');
+  if (!row) return;
+  const middle = new ResizeObserver(() => {
+    const chip = row.querySelector('input:checked')?.closest('label');
+    if (!chip || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft = chip.offsetLeft - row.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
+  });
+  middle.observe(row);
 }

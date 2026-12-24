@@ -96,3 +96,14 @@ was sent back and what came of it.
 | Door and window were stickers                                    | They stand a hand's length back in the wall: sides, a sill, and the shade the opening throws into itself   |
 | Paint came off in even dashes                                    | Along the edges of the boards, low down, and round the handle                                              |
 | "Turn the hem up", said the ticket, and it was turned up already | For a year and a half the hem hangs down. At eighteen months it is turned up in two folds while you scroll |
+
+## Round 9: on the move, and sitting down
+
+| Seen                                                                      | Done                                                                                                                                   |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Between two places the wall was wiped clean for words that were not there | One switch for both, and the words stay for as long as the page is at their place, down and up alike                                   |
+| The white screen after the thread read as empty                           | The shade of the pair is twice as dark, sharp at the feet, and the pair itself comes in right behind it                                |
+| Every cut fibre was the same pencil with the same slit                    | No two share an outline, a hollow or a slope; the knife has left torn hairs on the rims                                                |
+| "The rest is how you sit", said the ticket, and nobody sat                | A limestone ledge by the last number. The pair steps up to it and sits down while you scroll, and the last wear comes out in the folds |
+| After sitting down both hems hung in the air                              | The pair settles on lower stone, and the hems come down to the slabs                                                                   |
+| On the narrowest phones a price tag ran off the ticket                    | The ticket, its tape and its button were set again for 320 and 360 pixels                                                              |

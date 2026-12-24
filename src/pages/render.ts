@@ -108,7 +108,7 @@ ${t.walk.stops
     (
       s,
       i,
-    ) => `<article class="stop s${i}" data-at="m${s.months}"${s.months === 18 ? ' data-stay' : ''}><div class="words${s.months === 18 ? ' tape' : ''}">
+    ) => `<article class="stop s${i}" data-at="m${s.months}"${s.months >= 18 ? ' data-stay' : ''}><div class="words${s.months === 18 ? ' tape' : ''}">
 <p class="month"><b>${s.months}</b> ${t.walk.unit(s.months)}</p><h2>${s.title}</h2><p>${s.text}</p></div>${still(`m${s.months}`, '')}</article>`,
   )
   .join('')}
@@ -132,6 +132,8 @@ ${patch(link('straight'), t.label.start, 'go')}</div>${still('label', t.label.al
 </main>`;
 }
 
+/** Pages that are drawn on from edge to edge. The others have no canvas that could lie over a button. */
+const DRAWN: readonly string[] = ['home', 'mill', 'lost'];
 const WORLD = '<canvas id="world" aria-hidden="true"></canvas>';
 
 function pair(c: Context, cut: Cut): string {
@@ -239,7 +241,7 @@ export function render(template: string, t: Content, page: Page): string {
 <link rel="icon" href="${ICON}"><link rel="alternate" vite-ignore hreflang="${t.other.lang}" href="${twin || './'}">
 <link rel="preload" href="/fonts/${t.lang === 'ru' ? 'franklin-c' : 'franklin'}.woff2" as="font" type="font/woff2" crossorigin>
 <script>${ROUTE}</script>`;
-  const html = `<a id="top"></a>${header(c)}${isCut(page) ? '' : WORLD}${body(c)}${page === 'lost' ? '' : footer(c)}`;
+  const html = `<a id="top"></a>${header(c)}${DRAWN.includes(page) ? WORLD : ''}${body(c)}${page === 'lost' ? '' : footer(c)}`;
   return template
     .replace('<html>', `<html lang="${t.lang}" data-page="${page}">`)
     .replace('<!--head-->', head)

@@ -1,3 +1,5 @@
+import { LEDGE } from './ledge.glsl';
+
 /** What a visitor and a pocket leave on the cloth. */
 export const WEAR = /* glsl */ `
 uniform sampler2D uClose, uBody;
@@ -31,13 +33,23 @@ float bulge(vec2 q) {
 
 /** Matt, hairy, slightly see-through at the edges: how cotton takes light. */
 export const COTTON = /* glsl */ `
+uniform vec2 uLedge;
+uniform vec3 uSat;
+// cloth that lies on stone gets no sky from below, and least of all along the line where they touch
+float rests(vec3 pos) {
+  if (uLedge.x * uSat.y <= 0.) return 1.;
+  float over = max(pos.y - ${LEDGE.high.toFixed(4)}, 0.), before = max(pos.x - ${LEDGE.front.toFixed(4)}, 0.);
+  return 1. - uSat.y * (.40 * exp(-length(vec2(over, before)) * 16.) + .45 * exp(-length(vec2(over, before)) * 70.));
+}
 vec3 cotton(vec3 pos, vec3 N, vec3 V, vec3 color, float fuzz, float open) {
   float nl = dot(N, uSun);
   float direct = max((nl + .06) / 1.06, 0.);
   if (direct > 0.) direct *= shaded(pos, N) * leaves(pos);
   float up = .5 + .5 * N.y;
   vec3 around = uSky * (.35 + .65 * up) + uBounce * (.55 * max(0., -N.x) + .35 * (1. - up));
-  around *= open * open;
+  float touch = rests(pos);
+  around *= open * open * touch;
+  direct *= mix(1., touch, .5);
   // sun on the slabs in front comes back up from below: the side away from the sky is never black
   around += uSunColor * vec3(.120, .117, .112) * max(0., dot(N, vec3(.50, -.42, .76))) * (.25 + .75 * open) * smoothstep(1.6, .1, pos.y);
   if (uNight > 0.) {
