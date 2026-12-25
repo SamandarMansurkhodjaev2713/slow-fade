@@ -15,6 +15,7 @@ import {
   NoColorSpace,
   type PerspectiveCamera,
   type RawShaderMaterial,
+  RedFormat,
   RGBAFormat,
   Texture,
   type TypedArray,
@@ -95,6 +96,8 @@ export class Garment {
     uStepB: { value: null as Texture | null },
     uStepMix: { value: 0 },
     uStep: { value: 0 },
+    /** 0 while it stands on its shoes, 1 when the leg has pulled the folds above the hem straight. */
+    uAway: { value: 0 },
     uSheet: { value: new Vector3() },
     uRows: { value: 1 },
     uYaw: { value: 0 },
@@ -124,6 +127,7 @@ export class Garment {
     uYaw: { value: 0 },
     uYears: { value: 0 },
     uStep: { value: 0 },
+    uAway: { value: 0 },
     uFlat: { value: 0 },
     uMorph: { value: 0 },
     uClose: { value: null as Texture | null },
@@ -157,7 +161,7 @@ export class Garment {
   async load(): Promise<void> {
     const [pack, picture] = await Promise.all([
       this.ask<Pack>({ url: this.file('pair') }),
-      fetch(`${this.models}relief.webp`)
+      fetch(`${this.models}relief${this.fine ? '' : '-far'}.webp`)
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
         .then((b) => createImageBitmap(b, { colorSpaceConversion: 'none' })),
     ]);
@@ -197,6 +201,7 @@ export class Garment {
   step(round: number, share: number): void {
     const u = this.uniforms;
     u.uStep.value = this.steps ? share : 0;
+    u.uAway.value = u.uStep.value;
     if (!this.steps || share <= 0) return;
     const many = this.steps.sheets.length;
     const f = (((round % 1) + 1) % 1) * many;
@@ -216,13 +221,15 @@ export class Garment {
   /** 0 stands, 1 sits. The feet stay where they are. */
   sit(share: number): void {
     // it got up: without a walk nobody else would put it back on its feet
-    if (this.sitting && share <= 0 && this.now === this.seat) this.uniforms.uStep.value = 0;
+    if (this.sitting && share <= 0 && this.now === this.seat)
+      this.uniforms.uStep.value = this.uniforms.uAway.value = 0;
     this.sitting = this.seat !== null && share > 0;
     if (!this.seat || !this.sitting) return;
     const last = this.seat.tables.length - 1;
     const f = Math.min(1, share) * last;
     const a = Math.min(last - 1, Math.floor(f));
     this.uniforms.uStep.value = 1;
+    this.uniforms.uAway.value = Math.min(1, share * 3);
     this.between(this.seat, a, a + 1, f - a);
   }
   private now: Fitted | null = null;
@@ -433,6 +440,7 @@ export class Garment {
     const rows = Math.ceil(count / ACROSS);
     u.uRows.value = rows;
     const r = new Texture(picture);
+    r.format = RedFormat; // one grey channel: a quarter of the memory
     r.needsUpdate = true;
     r.flipY = false;
     r.colorSpace = NoColorSpace;

@@ -13,7 +13,7 @@ import { Director, season } from './director';
 import { Label } from './label';
 import { Garment, KNEE, worn } from './garment';
 import { Signs, things, Words } from './print';
-import { LAP, type Place, type Shot, SQUARE, TALL, WIDE } from './shots';
+import { LAP, phone, type Place, type Shot, SQUARE, WIDE } from './shots';
 import { breath, idle, scaleOf, type Scenery, Stage } from './stage';
 import { painter } from './world';
 
@@ -253,7 +253,7 @@ export class Home implements Scenery {
     // the waist of a whole pair ends about here; the labels of the header may not lie on it
     const waist = 0.57 * w + 0.155 * h;
     const beside = (this.tools?.getBoundingClientRect().left ?? w) > waist;
-    this.shots = this.tall ? TALL : beside ? WIDE : SQUARE;
+    this.shots = this.tall ? phone(h) : beside ? WIDE : SQUARE;
     this.room = this.tall ? Math.max(1, 0.5 / (w / h)) : Math.max(1, 1.25 / (w / h));
     this.metres = scaleOf(w);
     this.bench.resize(w, h);

@@ -132,7 +132,7 @@ ${BY_HEM.map(
 <section class="stop inside" id="inside" data-at="label"><div class="words tape"><h2>${t.label.title}</h2><p data-label-text data-none="${t.label.none}">${t.label.text}</p>
 <fieldset><legend>${t.label.waist}</legend><div class="sizes">${options('w', WAISTS, 32)}</div></fieldset>
 <fieldset><legend>${t.label.leg}</legend><div class="sizes">${options('l', LEGS, 32)}</div></fieldset>
-${patch(link('straight'), t.label.start, 'go')}</div>${still('label', t.label.alt)}</section>
+${patch(link('straight'), t.label.start, 'go')}</div>${still(t.lang === 'ru' ? 'label-ru' : 'label', t.label.alt)}</section>
 </main>`;
 }
 

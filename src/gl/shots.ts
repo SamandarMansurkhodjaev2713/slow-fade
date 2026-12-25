@@ -81,3 +81,16 @@ export const TALL = table(32, {
   cuts: [WHOLE, 66, 84, 3, 3.05, [0, 0.31], [20, 27], 0.2, 0],
   label: [WAIST, 84, 84, 30, 0.43, [0, 0.56], [36, 34], 1.4, 0],
 });
+/**
+ * On a short phone the labels of the header take more of the picture, so a whole pair is seen from further
+ * off. The height changes with the bar of the browser, so it is a matter of degree, never a jump.
+ */
+export function phone(height: number): typeof TALL {
+  const k = Math.min(1, Math.max(0, (800 - height) / 160));
+  const { m0, cuts } = TALL;
+  return {
+    ...TALL,
+    m0: { ...m0, far: m0.far * (1 + 0.11 * k) },
+    cuts: { ...cuts, far: cuts.far * (1 + 0.15 * k) },
+  };
+}

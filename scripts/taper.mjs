@@ -1,11 +1,11 @@
-// node scripts/taper.mjs <shape.bin> <out.bin> [hem 0.83] [knee 0.915]: takes the legs in below the
+// node scripts/taper.mjs <shape.bin> <out.bin>: takes the legs in below the
 // crotch, each round its own middle, so that the narrow cut can be told from the straight one at a glance.
 import { Buffer } from 'node:buffer';
 import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
-const [from, to, hem = '0.83', knee = '0.915'] = process.argv.slice(2);
+const [from, to] = process.argv.slice(2);
 const raw = gunzipSync(readFileSync(from));
 const size = raw.readUInt32LE(0);
 const head = JSON.parse(raw.subarray(4, 4 + size).toString());
@@ -60,13 +60,22 @@ const middle = [0, 1].map((side) => {
       : [0, 0];
   });
 });
-const CROTCH = 0.7;
-const KNEE = 0.44;
+// how much of the girth is left at which height: the shin is taken in most, for that is where the cloth
+// that has slid down on the shoe would make the leg look wide again
+const TAKEN = [
+  [0, 0.87],
+  [0.06, 0.82],
+  [0.13, 0.77],
+  [0.25, 0.79],
+  [0.44, 0.87],
+  [0.7, 1],
+];
 const smooth = (t) => t * t * (3 - 2 * t);
 const share = (h) => {
-  if (h >= CROTCH) return 1;
-  if (h >= KNEE) return 1 - (1 - knee) * smooth((CROTCH - h) / (CROTCH - KNEE));
-  return knee - (knee - hem) * Math.min(1, (KNEE - h) / (KNEE - 0.06));
+  const k = TAKEN.findIndex(([y]) => y > h);
+  if (k < 0) return 1;
+  const [[y0, s0], [y1, s1]] = [TAKEN[Math.max(0, k - 1)], TAKEN[k]];
+  return s0 + (s1 - s0) * smooth(Math.min(1, Math.max(0, (h - y0) / (y1 - y0 || 1))));
 };
 for (let i = 0; i < count; i++) {
   const h = high(i);

@@ -155,7 +155,10 @@ float worn(vec2 q, vec3 fade, float edge, float years) {
   w += .27 * max(fold, 0.) * (.5 + .7 * rub) * (1. + 1.1 * fine);
   w *= 1. + .75 * fine;
   // what is rubbed most gives in first: a knee is pale in half a year, a yoke is not in two
-  return max(0., (w + .27 * edge) * pow(max(years, 1e-4), mix(1.08, .56, smoothstep(.1, .75, rub)))) + .012;
+  float w1 = max(0., (w + .27 * edge) * pow(max(years, 1e-4), mix(1.08, .56, smoothstep(.1, .75, rub)))) + .012;
+  // a new pair has been sewn, pressed and folded: folded edges and the crests of folds have given a little, in flecks
+  float touched = edge * edge * (.42 + .75 * fine) + smoothstep(.05, .75, fold) * (.13 + .30 * fine);
+  return w1 + max(0., touched) * (1. - smoothstep(.0, .6, years));
 }
 // what a body and a wash press into the cloth: soft dents that no mesh is fine enough for
 vec2 dents(vec2 q) { return (grain(q * 6.).rg - .5) * .07 + (grain(q * 23. + .3).ba - .5) * .025; }
@@ -172,7 +175,7 @@ flat in int vPiece;
 out vec4 outColor;
 uniform sampler2D uWords, uRelief;
 uniform vec4 uReliefAt, uReliefCut, uYoke;
-uniform float uDim, uWoven, uMirror[6], uRise, uRoll;
+uniform float uDim, uWoven, uMirror[6], uRise, uRoll, uAway;
 ${SKIN}
 void main() {
   vec3 V = normalize(cameraPosition - vPos), N = normalize(vNormal);
@@ -192,7 +195,10 @@ void main() {
   vec2 r = vPiece < 4
     ? vec2((vFlat.x + (vPiece > 1 ? uReliefCut.x : 0.) - uReliefAt.x) / uReliefAt.z, (vFlat.y - uReliefAt.y) / uReliefAt.w * uReliefCut.y)
     : vec2((vFlat.x - uYoke.x) / uYoke.z, uReliefCut.y + (vFlat.y - uYoke.y) / uYoke.w * uReliefCut.z);
+  r.y = (r.y + float(vPiece % 2)) * .5;
   vec2 steep = (vec2(texture(uRelief, vec2(r.x * .5, r.y)).r, texture(uRelief, vec2(r.x * .5 + .5, r.y)).r) - .5) * 2.;
+  // the folds that stand on the shoe are pressed out as soon as the leg moves
+  steep *= 1. - uAway * .85 * (1. - smoothstep(-.56, -.40, vFlat.y));
 
   vec3 rubbed = vFade;
   vec2 press = vec2(0);
@@ -243,7 +249,7 @@ void main() {
   c.color = mix(c.color, indigo(0.) * .55, halo * .86);
   c.tilt *= 1. - halo * .6;
   c.tilt += dents(q) * uRoll;
-  N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll * mix(1.35, .8, min(1., uYears * 1.6)));
+  N = normalize(N + (U * c.tilt.x * turned + W * c.tilt.y) - (U * (steep.x - press.x) + W * (steep.y - press.y)) * uRoll * mix(1.6, .8, min(1., uYears * 1.6)));
   // even at the bottom of a fold there is some street left to see
   float open = mix(1., .16 + .84 * vOpen, uRoll);
   outColor = vec4(develop(cotton(vPos, N, V, lift(c.color, uRoll), c.fuzz, sqrt(open)) * (.35 + .65 * open) * uDim), 1.);
@@ -254,10 +260,17 @@ const METAL = /* glsl */ `
 // copper sees the street: sky above, slabs below, the white wall and the low sun
 vec3 copper(vec3 N, vec3 V, vec3 color, float open) {
   vec3 R = reflect(-V, N);
-  vec3 seen = mix(uBounce * .42, uSky * 1.7, smoothstep(-.15, .35, R.y)) + vec3(.8, .8, .78) * smoothstep(.2, .7, -R.x) * .6;
-  seen += uSunColor * 5. * pow(max(dot(R, uSun), 0.), 34.);
+  // from below: lit slabs, the dark foot of the street, a bright strip of sky over the roofs, deep blue above
+  float h = R.y, day = 1. - .93 * uNight;
+  vec3 seen = mix(uBounce * .50, vec3(.085, .082, .082) * day, smoothstep(-.42, -.06, h));
+  seen = mix(seen, uSky * 3.4 + vec3(.22, .20, .16) * day, smoothstep(.02, .17, h));
+  seen = mix(seen, uSky * 1.15, smoothstep(.30, .92, h));
+  // the white wall behind takes one side of the reflection
+  seen = mix(seen, vec3(.62, .62, .60) * day * (.55 + .45 * smoothstep(-.3, .5, h)), smoothstep(.45, .80, -R.x) * .8);
+  float s = max(dot(R, uSun), 0.);
+  seen += uSunColor * (9. * pow(s, 120.) + 1.1 * pow(s, 14.));
   float f = pow(clamp(1. - dot(N, V), 0., 1.), 5.);
-  return color * (seen + uSunColor * max(dot(N, uSun), 0.) * .35) * (1. + f) * (.35 + .65 * open);
+  return mix(color, vec3(1.), f * .7) * seen * (.12 + .88 * open * open);
 }
 `;
 export const PART_FRAG = /* glsl */ `
@@ -306,18 +319,24 @@ void main() {
     vec4 n = grain(q * 85.), s = grain(q * 320.);
     float dirt = clamp((n.r - .42) * 1.7 + .30 * years, 0., 1.);
     color = mix(vec3(.62, .30, .165), vec3(.105, .052, .034), dirt);
-    N = normalize(N + U * (s.r - .5) * .16 + W * (s.g - .5) * .16);
+    N = normalize(N + U * (s.r - .5) * .10 + W * (s.g - .5) * .10);
+    // pressed into the cloth: where the rim goes under it is black
+    color = mix(color, vec3(.022, .020, .024), smoothstep(.25, .95, vEdge));
+    open *= 1. - .85 * vEdge;
     outColor = vec4(develop(copper(N, V, color, open) * mix(1., .5, dirt) * uDim), 1.);
     return;
   } else if (vKind == 5) {
     vec2 m = q * vec2(.074, .050);
-    vec4 n = grain(m * 7.), pore = grain(m * 160.), crease = grain(m * vec2(31., 26.));
+    vec4 n = grain(m * 7.), pore = grain(m * 160.);
+    // the noise is a square net: turned two ways and laid over itself it stops being one
+    vec2 a = vec2(m.x * .80 - m.y * .60, m.x * .60 + m.y * .80), b = vec2(m.x * .33 - m.y * .94, m.x * .94 + m.y * .33);
+    float crease = grain(a * 17.).g * .55 + grain(b * 43.).r * .30 + grain(a * 121.).b * .15;
     float cutIn = texture(uHide, q).r;
     vec2 e = vec2(1. / 512., 1. / 346.);
     vec2 slope = vec2(texture(uHide, q + vec2(e.x, 0)).r - cutIn, texture(uHide, q + vec2(0, e.y)).r - cutIn);
     color = mix(mix(vec3(.43, .225, .10), vec3(.60, .345, .175), n.r), mix(vec3(.11, .047, .018), vec3(.24, .105, .042), n.r), years * .72);
     color = mix(color, vec3(.10, .042, .018), cutIn * .62);
-    color *= 1. - .5 * vEdge - .28 * smoothstep(.55, .78, crease.g);
+    color *= 1. - .5 * vEdge - .20 * smoothstep(.52, .70, crease);
     N = normalize(N + (U * slope.x + W * slope.y) * 1.3 + U * (pore.r - .5) * .30 + W * (pore.g - .5) * .30);
     vec3 c = cotton(vPos, N, V, color, .05, sqrt(open));
     vec3 H = normalize(uSun + V);

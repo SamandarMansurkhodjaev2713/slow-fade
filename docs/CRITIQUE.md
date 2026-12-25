@@ -200,3 +200,13 @@ wait, they turn the wheel at once, they press everything, and some of them have 
 | Motion        | On a wide screen the name came back white with every beat of the reed and blinked                                            | There the loom stands in front of the name from its first beat, and the name does not come back                                  |
 | Interface     | The first entry of the menu had a ring round it when the menu was opened with a mouse                                        | The ring is for whoever opened it from the keyboard                                                                              |
 | Interface     | A link sent to a friend had no picture: messengers do not open a relative address                                            | The picture has its full address, its size and a large card on every page                                                        |
+
+## Round 14: a new pair
+
+| Eye     | What was wrong                                                                            | What was done                                                                                                                                     |
+| ------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloth   | Legs hung like tubes, and the cloth above the shoe knew nothing of its own weight         | The pair is draped anew: cloth slides down and folds over the shoe, the knee and the seat have their own creases, and each leg has different ones |
+| Cloth   | Folds that stand on the shoe stayed on the shin as a dark patch while the pair walked     | They are pulled straight as soon as the leg moves or the pair sits down                                                                           |
+| Cloth   | Rivets were flat orange, the patch had a square net in its grain                          | Copper mirrors the street from the slabs to the sky, and the grain of the leather is no longer regular                                            |
+| Product | The narrow cut looked straight: cloth that had slid down made its shin wider than its hem | The shin is taken in most, and a leg is 30 to 32 cm round from the hem to the shin, as the page says                                              |
+| Frame   | The waistband went under the labels of the header                                         | The new pair has a lower waist, and the whole of it stands under them                                                                             |

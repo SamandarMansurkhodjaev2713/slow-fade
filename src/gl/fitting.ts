@@ -122,7 +122,9 @@ export class Fitting implements Scenery {
     u.uSun.value.set(0.31, 0.44 + 0.05 * leaf, 0.84).normalize();
     pair.pose('straight', this.cut, 1, 0);
     // a narrow frame steps back, so that the pair never touches its edges
-    const far = 3.15 * Math.max(1, 0.6 / (width / height));
+    // on a short phone the labels of the header take more of the picture
+    const short = width < 700 ? Math.min(1, Math.max(0, (680 - height) / 160)) : 0;
+    const far = 3.15 * Math.max(1, 0.6 / (width / height)) * (1 + 0.09 * short);
     pair.uniforms.uYaw.value = (80 * Math.PI) / 180 - this.angle;
     director.stand(director.held(WHOLE, this.hold), 80, 3, far);
     // above the tape with the months
