@@ -23,6 +23,8 @@ const PICK = 0.37;
 const PICKS = [0.06, 0.1, 0.18, 0.31, 0.5, 0.75, 1.02];
 /** The reed waits just above the path of the shuttle. */
 const REST = 0.0168;
+/** From the lower edge of the reed to the top of the rod it is bound to. */
+const ROD = 0.0128;
 
 export interface HomeEvents {
   readonly marked: () => void;
@@ -478,8 +480,7 @@ export class Home implements Scenery {
     // until the pair is here the first screen stays: over it there are photographs
     const t = this.baked ? this.place : 0;
     const weaving = this.weave(dt);
-    if (this.drawn < 3 && (this.loom < 0 || this.loom > 0.15) && ++this.drawn === 2)
-      this.html.classList.add('spun');
+    if (this.drawn < 3 && this.loom < 0 && ++this.drawn === 2) this.html.classList.add('spun');
     this.quiet();
 
     const first = clamp(t);
@@ -938,11 +939,37 @@ export class Home implements Scenery {
     const x = way * (flight - 0.5) * path;
     uLoom.value.set(edge, x, way);
     uReed.value.set(mix(REST, 0.0003, down * (1 - up)), (path / (0.56 * this.beat)) * 0.011, 0);
+    this.cover(edge);
     if (f - dt / this.beat < 0.68 && f >= 0.68) this.events.sound('pick', pick / PICKS.length);
     uDim.value = 0.5 + 0.5 * smooth(this.loom / 0.8);
     return true;
   }
   private drawn = 0;
+  /** The printed name is behind the loom: the rod of the reed covers it on its way up. */
+  private printed: { el: HTMLElement; top: number; low: number; bottom: number }[] | null = null;
+  private cover(edge: number): void {
+    if (this.html.classList.contains('spun')) return;
+    const line = (y: number): number => this.stage.height / 2 - y / this.metres;
+    const first = !this.printed;
+    this.printed ??= [
+      ...document.querySelectorAll<HTMLElement>('.hero h1, .hero .woven-size:not([hidden])'),
+    ].map((el) => {
+      // the box of the heading is as tall as the screen, its first line is not
+      const { top } = (el.firstElementChild ?? el).getBoundingClientRect();
+      const { bottom: low } = (el.lastElementChild ?? el).getBoundingClientRect();
+      return { el, top, low, bottom: el.getBoundingClientRect().bottom };
+    });
+    const rod = line(edge + this.stage.world.uniforms.uReed.value.x + ROD);
+    for (const { el, bottom } of this.printed)
+      el.style.clipPath = `inset(-1em -1em ${(bottom - rod).toFixed(1)}px)`;
+    // the reed still comes down to the last row of cloth, but no longer as low as the letters
+    const top = Math.min(...this.printed.map((p) => p.top));
+    // on a wide screen the loom stands in front of most of the name from its first beat: letters that
+    // came back with every beat would only blink
+    const middle = (top + Math.max(...this.printed.map((p) => p.low))) / 2;
+    if ((first && line(edge + REST + ROD) < middle) || line(edge + ROD) < top)
+      this.html.classList.add('spun');
+  }
   private beat = PICK;
   /** Whoever has been reading the printed name for a while is not made to wait for the woven one. */
   private hurry(): void {
@@ -957,6 +984,7 @@ export class Home implements Scenery {
     this.loom = -1;
     this.stage.world.uniforms.uDim.value = 1;
     this.html.classList.add('woven');
+    for (const { el } of this.printed ?? []) el.style.clipPath = '';
     this.finished();
     this.stir();
   }

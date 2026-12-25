@@ -238,6 +238,9 @@ const ROLL = `for(const n of['pageswap','pagereveal'])addEventListener(n,({viewT
 /** A button pressed before the scripts are here is pressed once more when they are. */
 const EAGER = `addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!document.documentElement.classList.contains('able')){e.preventDefault();window.early=b}},true)`;
 
+/** Messengers do not open a relative address. */
+const COVER = 'https://samandarmansurkhodjaev2713.github.io/slow-fade/cover.jpg';
+
 /** Chooses the language before anything is drawn. The address always wins over the stored choice. */
 const ROUTE = `(()=>{const d=document.documentElement;d.classList.add('js');try{const q=new URLSearchParams(location.search).get('lang'),k='slow-fade:lang';if(q){localStorage.setItem(k,q);return}const w=localStorage.getItem(k)||(navigator.language||'').slice(0,2);if(d.lang==='en'&&w==='ru'&&!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.replace(new URL('ru/'+(location.pathname.split('/').pop()||''),location.href).href+location.hash)}}catch{}})()`;
 
@@ -258,7 +261,7 @@ export function render(template: string, t: Content, page: Page): string {
   const first = `${dark ? '<meta name="color-scheme" content="dark">' : ''}<style>${dark ? 'html{background:#0d152b}' : ''}@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>`;
   const head = `<meta charset="utf-8">${first}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${t.titles[page]}</title><meta name="description" content="${t.description}"><meta name="theme-color" content="${dark ? '#0d152b' : '#e6e9ed'}">
-<meta property="og:title" content="${t.titles[page]}"><meta property="og:description" content="${t.description}"><meta property="og:image" content="/cover.jpg">
+<meta property="og:title" content="${t.titles[page]}"><meta property="og:description" content="${t.description}"><meta property="og:type" content="website"><meta property="og:image" content="${COVER}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${COVER}">
 <link rel="icon" href="${ICON}"><link rel="alternate" vite-ignore hreflang="${t.other.lang}" href="${twin || './'}">
 <link rel="preload" href="/fonts/${t.lang === 'ru' ? 'franklin-c' : 'franklin'}.woff2" as="font" type="font/woff2" crossorigin>
 <script>${page === 'lost' && t.lang === 'en' ? ASTRAY + ';' : ''}${ROUTE};${ROLL};${EAGER}</script>`;

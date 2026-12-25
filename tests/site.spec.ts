@@ -104,6 +104,7 @@ test('the menu is a dialog that gives the focus back', async ({ page }) => {
   await expect(button).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('Enter');
   await expect(page.locator('.lining nav a').first()).toBeFocused();
+  await expect(page.locator('.lining nav a').first()).toHaveCSS('outline-style', 'solid');
   await page.keyboard.press('Escape');
   await expect(button).toBeFocused();
   await expect(button).toHaveCSS('outline-style', 'solid');
@@ -486,4 +487,15 @@ test('going down and going up, the same words stand at the same height of the pa
     'cuts',
     'label',
   ]);
+});
+
+test('a link sent to a friend brings its picture along', async ({ request, baseURL }) => {
+  for (const page of ['', 'ru/', 'taper.html', 'ru/care.html']) {
+    const html = await (await request.get(new URL(page, baseURL).href)).text();
+    expect(html).toMatch(/property="og:image" content="https:\/\/[^"]+\/cover\.jpg"/);
+    expect(html).toContain('content="summary_large_image"');
+  }
+  const cover = await request.get(new URL('cover.jpg', baseURL).href);
+  expect(cover.headers()['content-type']).toContain('image/jpeg');
+  expect((await cover.body()).length).toBeLessThan(300_000);
 });

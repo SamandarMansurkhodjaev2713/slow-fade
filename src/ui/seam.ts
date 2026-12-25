@@ -36,7 +36,7 @@ export class Seam {
   private open = false;
   /** Where a link of the menu has led on this very page: that is where the focus goes. */
   private led: HTMLElement | null = null;
-  /** Only whoever opened it from the keyboard needs to be shown where the focus has gone back to. */
+  /** Only whoever opened it from the keyboard needs to be shown where the focus has gone. */
   private byKey = false;
   private at = 0;
   private last = 0;
@@ -148,11 +148,17 @@ export class Seam {
     this.go();
   }
   private fresh = false;
+  private give(to: HTMLElement | null | undefined): void {
+    if (!to) return;
+    to.classList.toggle('quiet', !this.byKey);
+    to.addEventListener('blur', () => to.classList.remove('quiet'), { once: true });
+    to.focus({ preventScroll: true });
+  }
   private readonly run = (now: number): void => {
     if (this.fresh) {
       this.fresh = false;
       this.measure();
-      this.dialog?.querySelector<HTMLElement>('nav a')?.focus({ preventScroll: true });
+      this.give(this.dialog?.querySelector<HTMLElement>('nav a'));
       this.last = now;
       this.frame = requestAnimationFrame(this.run);
       return;
@@ -171,10 +177,7 @@ export class Seam {
       // not every browser counts a pressed button as focused
       const to = this.led ?? this.button;
       this.led = null;
-      if (!to) return;
-      to.classList.toggle('quiet', !this.byKey);
-      to.addEventListener('blur', () => to.classList.remove('quiet'), { once: true });
-      to.focus({ preventScroll: true });
+      this.give(to);
     }
   };
 
